@@ -65,6 +65,7 @@ import io.github.rgoogoonani.wgclient.ui.LocalActions
 import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.ui.Nav
 import io.github.rgoogoonani.wgclient.ui.color
+import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.Dot
 import io.github.rgoogoonani.wgclient.ui.components.GlassCard
@@ -221,7 +222,7 @@ private fun HopNode(hop: Hop, state: HopState?, connected: Boolean, last: Boolea
         state.probe == null -> stringResource(R.string.measuring)
         else -> buildString {
             append(state.probe.label)
-            if (state.probe.viaTunnel && hop == Hop.VPN_SERVER) append(" · ").append(stringResource(R.string.via_tunnel))
+            if (state.probe.viaTunnel && hop == Hop.VPN_SERVER) append(dot()).append(stringResource(R.string.via_tunnel))
         }
     }
     PathNode(hop.icon(), color, stringResource(hop.label()), subtitle, first = false, last = last) {
@@ -336,7 +337,8 @@ private fun GamesPage(vm: MainViewModel) {
             }
         }
 
-        current?.results?.let { results ->
+        current?.results?.takeIf { it.isNotEmpty() }?.let { results ->
+            Text(stringResource(R.string.ranking_note), color = glass.textDim, style = MaterialTheme.typography.bodySmall)
             results.forEachIndexed { i, r ->
                 ResultRow(i, r, best = i == 0 && r.result?.reachable == true) {
                     vm.connectGaming(game, region!!, r.config.id, actions.connect)

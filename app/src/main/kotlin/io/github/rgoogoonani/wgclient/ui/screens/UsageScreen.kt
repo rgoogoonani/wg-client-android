@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.ui.bytesText
+import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.GlassCard
 import io.github.rgoogoonani.wgclient.ui.components.GlassIconButton
@@ -140,7 +141,7 @@ fun UsageScreen(vm: MainViewModel) {
 
         // This month, per config, with data limits.
         if (configs.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.this_month) + " · " + stringResource(R.string.by_config))
+            SectionTitle(stringResource(R.string.this_month) + dot() + stringResource(R.string.by_config))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val total = month.values.sumOf { it.total }.coerceAtLeast(1)
                 configs.sortedByDescending { month[it.id]?.total ?: 0 }.forEach { c ->
@@ -160,7 +161,7 @@ fun UsageScreen(vm: MainViewModel) {
                                 val f = used.toFloat() / cap
                                 Meter(f, if (f >= 1f) Brand.Error else if (f >= 0.8f) Brand.Connecting else Brand.Connected)
                                 Text(
-                                    stringResource(R.string.of_cap, bytesText(used), bytesText(cap)) + " · " +
+                                    stringResource(R.string.of_cap, bytesText(used), bytesText(cap)) + dot() +
                                         stringResource(R.string.left, bytesText((cap - used).coerceAtLeast(0))),
                                     color = glass.textDim, style = MaterialTheme.typography.labelSmall,
                                 )

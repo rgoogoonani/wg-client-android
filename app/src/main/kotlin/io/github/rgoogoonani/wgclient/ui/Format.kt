@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.core.quality.Band
@@ -20,6 +22,14 @@ import java.util.Locale
 @Composable
 @ReadOnlyComposable
 fun uiLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+
+/**
+ * " · " between parts of a line. In Persian a right-to-left mark keeps a
+ * number from sticking to a Latin word before it ("WireGuard · ۴ گیگابایت").
+ */
+@Composable
+@ReadOnlyComposable
+fun dot(): String = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "\u200F · \u200F" else " · "
 
 fun number(v: Double, locale: Locale, decimals: Int = 0): String {
     val nf = NumberFormat.getNumberInstance(locale)
@@ -45,9 +55,11 @@ fun pctText(p: Double): String {
     return nf.format(p / 100.0)
 }
 
+/** Sizes with localized units; [short] keeps "MB"-style units for tight spots like speeds. */
 @Composable
-fun bytesText(bytes: Long): String {
+fun bytesText(bytes: Long, short: Boolean = false): String {
     val v = ByteFormat.of(bytes)
+    if (short) return v.amountText(uiLocale()) + " " + v.unit.name
     val unit = stringResource(
         when (v.unit) {
             ByteFormat.Unit.B -> R.string.unit_b
@@ -61,7 +73,7 @@ fun bytesText(bytes: Long): String {
 }
 
 @Composable
-fun speedText(bps: Double): String = stringResource(R.string.per_second, bytesText(bps.toLong()))
+fun speedText(bps: Double): String = bytesText(bps.toLong(), short = true) + "/s"
 
 /** 1:05:09 style, digits in the UI locale. */
 fun durationText(millis: Long, locale: Locale): String {

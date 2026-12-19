@@ -45,23 +45,27 @@ import kotlin.random.Random
  * Renders every screen with realistic data (Persian + English, dark + light)
  * into build/outputs/roborazzi, and checks the main texts are there.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
-class ScreenshotTest {
+abstract class ScreenTestBase {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private val app get() = ApplicationProvider.getApplicationContext<App>()
-    private val g get() = app.graph
+
+    protected val app get() = ApplicationProvider.getApplicationContext<App>()
+    protected val g get() = app.graph
     private val out = "build/outputs/roborazzi"
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         g.lineMonitor.sampling = false
+        // Process-wide singletons (DataStore) can outlive one test: start clean.
+        g.configs.delete(g.configs.list().map { it.id })
+        g.configs.listSubscriptions().forEach { g.configs.deleteSubscription(it.id, withConfigs = true) }
+        g.usage.clear(null)
+        g.settings.update { io.github.rgoogoonani.wgclient.data.AppSettings() }
+        g.vpn.set(io.github.rgoogoonani.wgclient.vpn.VpnStatus.Idle)
     }
 
-    private fun seed(theme: ThemeMode, mode: UsageMode = UsageMode.EVERYDAY) = runBlocking {
+    protected fun seed(theme: ThemeMode, mode: UsageMode = UsageMode.EVERYDAY) = runBlocking {
         val names = listOf("Germany AWG", "Netherlands", "Turkey fast", "Office OpenVPN", "Finland")
         val tests = listOf(
             TestSummary(48.0, 3.1, 0.0, now(), null),
@@ -95,7 +99,7 @@ class ScreenshotTest {
         g.lineMonitor.show(lineState(mode == UsageMode.GAMING))
     }
 
-    private fun now() = System.currentTimeMillis()
+    protected fun now() = System.currentTimeMillis()
 
     private fun window(base: Double, jitter: Double, lossEvery: Int = 0, spikes: Int = 0): List<Double?> {
         val rnd = Random(base.toInt())
@@ -123,7 +127,7 @@ class ScreenshotTest {
         return LineState(hops, if (gaming) Diagnosis.ALL_GOOD else Diagnosis.SERVER_ROUTE, onWifi = true, running = true)
     }
 
-    private fun launch(lang: String): ActivityScenario<MainActivity> {
+    protected fun launch(lang: String): ActivityScenario<MainActivity> {
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
         // Robolectric does not apply per-app locales to resources by itself.
         RuntimeEnvironment.setQualifiers("+$lang")
@@ -132,16 +136,26 @@ class ScreenshotTest {
         return s
     }
 
-    private fun shot(name: String) {
+    protected fun shot(name: String) {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$out/$name.png")
     }
 
-    private fun tab(label: String) {
+    protected fun tab(label: String) {
         compose.onNodeWithText(label, useUnmergedTree = true).performClick()
         compose.waitForIdle()
     }
+}
 
+/*
+ * One scenario per class: Gradle runs each class in a fresh JVM (forkEvery = 1),
+ * because Robolectric keeps the first test's app objects around for later
+ * activities in the same JVM.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class PersianScreensTest : ScreenTestBase() {
     @Test
     fun persianDark() {
         seed(ThemeMode.DARK)
@@ -162,7 +176,12 @@ class ScreenshotTest {
             scenario.onActivity { }
         }
     }
+}
 
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class GamingScreensTest : ScreenTestBase() {
     @Test
     fun persianGaming() {
         seed(ThemeMode.DARK, UsageMode.GAMING)
@@ -195,7 +214,12 @@ class ScreenshotTest {
             shot("08_line_gaming_fa_dark")
         }
     }
+}
 
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class EnglishScreensTest : ScreenTestBase() {
     @Test
     fun englishLight() {
         seed(ThemeMode.LIGHT)
@@ -208,13 +232,19 @@ class ScreenshotTest {
             shot("11_configs_en_light")
         }
     }
+}
 
+/** The first-run screen; its own class so no other test's activity is around. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class WelcomeScreenshotTest : ScreenTestBase() {
     @Test
     fun welcomeWithoutConfigs() {
         runBlocking { g.settings.update { it.copy(theme = ThemeMode.DARK) } }
         launch("fa").use {
-            compose.onNodeWithText("خوش آمدید!").assertExists()
             shot("00_welcome_fa_dark")
+            compose.onNodeWithText("خوش آمدید!").assertExists()
             compose.onNodeWithText("افزودن کانفیگ").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("فایل یا زیپ").assertExists()

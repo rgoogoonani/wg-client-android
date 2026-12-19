@@ -64,6 +64,7 @@ import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.ui.Nav
 import io.github.rgoogoonani.wgclient.ui.Tab
 import io.github.rgoogoonani.wgclient.ui.color
+import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
 import io.github.rgoogoonani.wgclient.ui.components.GlassCard
@@ -209,7 +210,7 @@ private fun StatusLine(status: VpnStatus) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = statusColor(status))
         val sub = when (status) {
-            is VpnStatus.Connected -> stringResource(R.string.connected_for, durationText(elapsed, locale)) + " · " + status.config.name
+            is VpnStatus.Connected -> stringResource(R.string.connected_for, durationText(elapsed, locale)) + dot() + status.config.name
             is VpnStatus.Connecting -> if (status.attempt > 1) stringResource(R.string.attempt_n, status.config.name, status.attempt) else status.config.name
             is VpnStatus.Reconnecting -> status.config.name
             is VpnStatus.Failed -> stringResource(status.error.message())
@@ -244,8 +245,8 @@ private fun LiveCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
                     io.github.rgoogoonani.wgclient.ui.components.Dot(q.band.color())
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        stringResource(R.string.line_quality) + " · " + stringResource(R.string.ping) + " " + msText(st.medianMs) +
-                            " · " + stringResource(R.string.jitter) + " " + msText(st.jitterMs),
+                        stringResource(R.string.line_quality) + dot() + stringResource(R.string.ping) + " " + msText(st.medianMs) +
+                            dot() + stringResource(R.string.jitter) + " " + msText(st.jitterMs),
                         color = LocalGlass.current.text,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),

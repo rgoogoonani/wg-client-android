@@ -10,7 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -57,9 +60,15 @@ private fun vazir(weight: Int) = Font(
 
 val Vazirmatn = FontFamily(vazir(300), vazir(400), vazir(500), vazir(600), vazir(700), vazir(800))
 
-private fun typography(): Typography {
+/**
+ * In Persian every paragraph is right-to-left, even when it starts with a
+ * Latin word ("WireGuard · ۴ گیگابایت"); Compose would otherwise guess from
+ * the first letter and flip the line.
+ */
+private fun typography(rtl: Boolean): Typography {
     val base = Typography()
-    fun TextStyle.v() = copy(fontFamily = Vazirmatn)
+    val dir = if (rtl) TextDirection.Rtl else TextDirection.Ltr
+    fun TextStyle.v() = copy(fontFamily = Vazirmatn, textDirection = dir)
     return Typography(
         displayLarge = base.displayLarge.v(), displayMedium = base.displayMedium.v(), displaySmall = base.displaySmall.v(),
         headlineLarge = base.headlineLarge.v(), headlineMedium = base.headlineMedium.v(),
@@ -104,6 +113,6 @@ fun WgTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         surface = Color(0xFFF8FAFF), onSurface = glass.text, onBackground = glass.text, error = Color(0xFFDC2626),
     )
     CompositionLocalProvider(LocalGlass provides glass) {
-        MaterialTheme(colorScheme = scheme, typography = typography(), content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography(LocalLayoutDirection.current == LayoutDirection.Rtl), content = content)
     }
 }

@@ -268,7 +268,7 @@
     <string name="unit_mb">مگابایت</string>
     <string name="unit_gb">گیگابایت</string>
     <string name="unit_tb">ترابایت</string>
-    <string name="per_second">%1$s/ثانیه</string>
+    <string name="ranking_note">رتبه‌بندی بر اساس پینگ است و جیتر و افت بسته هم حساب می‌شوند؛ پینگ پایدار ۷۰ از پینگ پرنوسان ۶۴ بهتر است.</string>
     <string name="never_tested">«تست همه» را بزنید تا ببینید کدام کانفیگ بهتر است.</string>
     <string name="open_settings">باز کردن تنظیمات</string>
     <string name="notifications_hint">اجازه اعلان بدهید تا سرعت و پینگ را هنگام اتصال ببینید.</string>

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedSecureTextField
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +71,7 @@ import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.ui.Nav
 import io.github.rgoogoonani.wgclient.ui.bytesText
 import io.github.rgoogoonani.wgclient.ui.color
+import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
 import io.github.rgoogoonani.wgclient.ui.components.ClickRow
@@ -250,7 +253,7 @@ private fun ConfigRow(c: VpnConfig, used: UsageStore.Total?, active: Boolean, mo
                         c.protocol.label(),
                         if (active) stringResource(R.string.config_active) else null,
                         usedText,
-                    ).joinToString(" · ")
+                    ).joinToString(dot())
                     Text(line, color = glass.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val t = c.lastTest
@@ -328,6 +331,10 @@ fun TextDialog(
             OutlinedTextField(
                 text, { text = it }, label = { Text(label) }, singleLine = singleLine,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                // Links, numbers and config text read left to right; names follow what is typed.
+                textStyle = LocalTextStyle.current.copy(
+                    textDirection = if (keyboard == KeyboardType.Text && singleLine) TextDirection.Content else TextDirection.Ltr,
+                ),
                 modifier = Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.height(180.dp)),
             )
         },

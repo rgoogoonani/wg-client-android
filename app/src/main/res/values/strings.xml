@@ -286,7 +286,7 @@
     <string name="unit_mb">MB</string>
     <string name="unit_gb">GB</string>
     <string name="unit_tb">TB</string>
-    <string name="per_second">%1$s/s</string>
+    <string name="ranking_note">Ranked by ping, with jitter and loss counted in: a steady 70 ms beats a jumpy 64 ms.</string>
     <string name="never_tested">Tap “Test all” to see which config is best.</string>
     <string name="open_settings">Open settings</string>
     <string name="notifications_hint">Allow notifications to see speed and ping while connected.</string>

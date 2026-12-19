@@ -27,8 +27,14 @@ class DataLayerTest {
     private val g get() = app.graph
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         g.lineMonitor.sampling = false
+        // Process-wide singletons (DataStore) can outlive one test: start clean.
+        g.configs.delete(g.configs.list().map { it.id })
+        g.configs.listSubscriptions().forEach { g.configs.deleteSubscription(it.id, withConfigs = true) }
+        g.usage.clear(null)
+        g.settings.update { io.github.rgoogoonani.wgclient.data.AppSettings() }
+        g.vpn.set(io.github.rgoogoonani.wgclient.vpn.VpnStatus.Idle)
     }
 
     private fun file(name: String, bytes: ByteArray): Uri {

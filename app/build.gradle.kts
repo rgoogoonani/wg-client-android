@@ -107,6 +107,8 @@ android {
             test.systemProperty("roborazzi.test.record", "true")
             providers.gradleProperty("robolectricRepo").orNull?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             test.maxHeapSize = "3g"
+            // A fresh JVM per test class keeps Compose/Robolectric state from leaking between screens.
+            test.forkEvery = 1
         }
     }
 }
