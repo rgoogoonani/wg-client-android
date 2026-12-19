@@ -10,3 +10,5 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -dontnote kotlinx.serialization.**
+# Glance creates widget action callbacks by class name.
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
