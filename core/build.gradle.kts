@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 java {
@@ -22,6 +23,7 @@ dependencies {
 tasks.test {
     // Golden UAPI files are shared with the Go engine tests.
     systemProperty("goldenDir", rootProject.file("testdata/uapi").absolutePath)
+    systemProperty("dataDir", rootProject.file("data").absolutePath)
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
