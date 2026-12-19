@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ok">باشه</string>
     <string name="cancel">انصراف</string>
     <string name="save">ذخیره</string>
     <string name="delete">حذف</string>
     <string name="close">بستن</string>
     <string name="back">بازگشت</string>
-    <string name="copy">کپی</string>
     <string name="share">اشتراک‌گذاری</string>
     <string name="stop">توقف</string>
-    <string name="more">بیشتر</string>
     <string name="copied">کپی شد</string>
 
     <string name="tab_home">خانه</string>
@@ -27,7 +24,6 @@
     <string name="connect">اتصال</string>
     <string name="disconnect">قطع اتصال</string>
     <string name="tap_to_connect">برای اتصال بزنید</string>
-    <string name="tap_to_disconnect">برای قطع بزنید</string>
     <string name="connected_for">مدت اتصال: %1$s</string>
     <string name="attempt_n">در حال امتحان %1$s (تلاش %2$d)</string>
 
@@ -42,26 +38,24 @@
     <string name="error_revoked">یک برنامه VPN دیگر جای این برنامه را گرفت.</string>
 
     <string name="mode_everyday">روزمره</string>
-    <string name="mode_gaming">بازی</string>
-    <string name="mode_everyday_hint">کل گوشی از VPN استفاده می‌کند؛ سایت‌های ایرانی مستقیم باز می‌شوند.</string>
-    <string name="mode_gaming_hint">فقط بازی (و دیسکورد) از VPN استفاده می‌کند، با کمترین پینگ.</string>
+    <string name="mode_gaming">گیمینگ</string>
+    <string name="mode_everyday_hint">همه برنامه‌ها با VPN؛ سایت‌های ایرانی مستقیم.</string>
+    <string name="mode_gaming_hint">فقط بازی (و دیسکورد) با VPN، با کمترین پینگ.</string>
 
     <string name="smart_connect">اتصال هوشمند</string>
-    <string name="smart_connect_hint">بهترین کانفیگ را خودکار برایتان انتخاب می‌کند.</string>
+    <string name="smart_connect_hint">بهترین کانفیگ خودکار انتخاب می‌شود.</string>
     <string name="smart_connect_best">بهترین کانفیگ خودکار انتخاب می‌شود</string>
     <string name="choose_config">انتخاب کانفیگ</string>
     <string name="welcome_title">خوش آمدید!</string>
     <string name="welcome_text">برای شروع، کانفیگ خود را اضافه کنید. می‌توانید یک فایل یا یک فایل زیپ با چند کانفیگ انتخاب کنید، کد QR را اسکن کنید یا کلید را بچسبانید. همین!</string>
     <string name="add_config">افزودن کانفیگ</string>
-    <string name="game_pick">بازی‌تان را انتخاب کنید</string>
-    <string name="game_region">منطقه سرور</string>
-    <string name="find_best">پیدا کردن بهترین کانفیگ</string>
-    <string name="with_discord">دیسکورد هم از VPN</string>
+    <string name="game_pick">بازی انتخابی</string>
+    <string name="find_best">یافتن بهترین کانفیگ</string>
+    <string name="with_discord">دیسکورد هم با VPN</string>
     <string name="download">دانلود</string>
     <string name="upload">آپلود</string>
     <string name="this_session">این اتصال</string>
     <string name="line_quality">کیفیت خط</string>
-    <string name="see_details">جزئیات</string>
 
     <string name="ping">پینگ</string>
     <string name="jitter">جیتر</string>
@@ -74,18 +68,17 @@
     <string name="grade_good">خوب</string>
     <string name="grade_fair">متوسط</string>
     <string name="grade_poor">ضعیف</string>
-    <string name="grade_untested">تست نشده</string>
     <string name="no_answer">بدون پاسخ</string>
 
     <string name="test_all">تست همه</string>
     <string name="testing_n">تست %1$d از %2$d</string>
     <string name="tested_n">%1$d کانفیگ تست شد</string>
-    <string name="favorite">محبوب</string>
+    <string name="favorite">علاقه‌مندی</string>
     <string name="rename">تغییر نام</string>
     <string name="name">نام</string>
     <string name="data_cap">سقف مصرف ماهانه</string>
     <string name="data_cap_hint">به گیگابایت. برای بدون سقف خالی بگذارید.</string>
-    <string name="show_qr">نمایش کد QR</string>
+    <string name="show_qr">کد QR</string>
     <string name="qr_too_big">این کانفیگ برای کد QR خیلی بزرگ است.</string>
     <string name="copy_config">کپی کانفیگ</string>
     <string name="credentials">نام کاربری و رمز</string>
@@ -106,11 +99,11 @@
     <string name="import_file_hint">یک یا چند فایل ‎.conf، ‎.ovpn یا ‎.zip</string>
     <string name="import_qr">اسکن کد QR</string>
     <string name="import_qr_hint">از گوشی دیگر یا یک عکس</string>
-    <string name="import_clipboard">چسباندن از کلیپ‌بورد</string>
+    <string name="import_clipboard">از کلیپ‌بورد</string>
     <string name="import_clipboard_hint">کانفیگ کپی‌شده یا کلید vpn://</string>
     <string name="import_subscription">لینک اشتراک</string>
     <string name="import_subscription_hint">هر ۶ ساعت خودکار به‌روز می‌شود</string>
-    <string name="import_text">نوشتن یا چسباندن</string>
+    <string name="import_text">وارد کردن متن</string>
     <string name="import_text_hint">متن کانفیگ یا کلید vpn://</string>
     <string name="clipboard_empty">کلیپ‌بورد خالی است.</string>
     <string name="import_nothing">کانفیگی پیدا نشد.</string>
@@ -121,13 +114,13 @@
     <string name="scan_hint">دوربین را روی کد QR بگیرید</string>
     <string name="link">لینک</string>
 
-    <string name="tab_line">خط شما</string>
-    <string name="tab_games">سرور بازی‌ها</string>
+    <string name="tab_line">خط اینترنت</string>
+    <string name="tab_games">سرورهای بازی</string>
     <string name="hop_you">شما</string>
     <string name="hop_router">مودم / روتر</string>
     <string name="hop_iran">اینترنت ایران</string>
     <string name="hop_vpn_server">سرور VPN</string>
-    <string name="hop_via_vpn">اینترنت از طریق VPN</string>
+    <string name="hop_via_vpn">اینترنت با VPN</string>
     <string name="hop_game">سرور بازی</string>
     <string name="via_tunnel">از داخل VPN اندازه‌گیری شد</string>
     <string name="connect_to_measure">برای اندازه‌گیری وصل شوید</string>
@@ -135,7 +128,7 @@
     <string name="on_wifi">روی وای‌فای</string>
     <string name="on_mobile">روی اینترنت همراه</string>
     <string name="legend_title">رنگ پینگ (شما تا سرور VPN)</string>
-    <string name="legend_remote">مسیرهای دور (اینترنت از طریق VPN و سرور بازی) معیار بازتری دارند: زیر ۶۰ میلی‌ثانیه سبز، بالای ۲۰۰ قرمز.</string>
+    <string name="legend_remote">مسیرهای دور (اینترنت با VPN و سرور بازی) معیار بازتری دارند: زیر ۶۰ میلی‌ثانیه سبز، بالای ۲۰۰ قرمز.</string>
     <string name="legend_jitter">جیتر و افت بسته هم همین‌طور رنگ می‌گیرند؛ هر مرحله بدترین رنگش را نشان می‌دهد.</string>
 
     <string name="diag_measuring">در حال بررسی خط شما…</string>
@@ -155,15 +148,15 @@
     <string name="diag_server_uplink">اینترنت سرور VPN کند است</string>
     <string name="diag_server_uplink_text">به سرور VPN خوب می‌رسید، ولی اینترنت خود سرور کند است. کانفیگ دیگری را امتحان کنید.</string>
     <string name="diag_game_route">مسیر تا سرور بازی کند است</string>
-    <string name="diag_game_route_text">VPN کار می‌کند، ولی سرورش از سرور بازی دور است. «پیدا کردن بهترین کانفیگ» را برای این بازی بزنید یا منطقه نزدیک‌تری انتخاب کنید.</string>
+    <string name="diag_game_route_text">VPN کار می‌کند، ولی سرورش از سرور بازی دور است. «یافتن بهترین کانفیگ» را بزنید یا منطقه نزدیک‌تری انتخاب کنید.</string>
     <string name="diag_unstable">اتصال ناپایدار است</string>
     <string name="diag_unstable_text">پینگ مدام بالا و پایین می‌رود و بازی لگ می‌زند. دانلودها و ویدیو را متوقف کنید یا به مودم نزدیک‌تر شوید.</string>
 
     <string name="game">بازی</string>
     <string name="region">منطقه</string>
-    <string name="test_game">تست کانفیگ‌هایم برای این بازی</string>
-    <string name="best_for_game">بهترین برای این بازی</string>
-    <string name="connect_gaming">اتصال در حالت بازی</string>
+    <string name="test_game">تست کانفیگ‌ها</string>
+    <string name="best_for_game">بهترین</string>
+    <string name="connect_gaming">اتصال</string>
     <string name="loading_regions">در حال دریافت فهرست سرورها…</string>
     <string name="regions_unavailable">سرورهای این بازی دریافت نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.</string>
     <string name="note_official">سرور رسمی</string>
@@ -171,7 +164,6 @@
     <string name="note_login">سرور ورود</string>
     <string name="note_unverified">تأیید نشده</string>
     <string name="add_configs_first">اول کانفیگ اضافه کنید.</string>
-    <string name="update_lists">به‌روزرسانی فهرست بازی‌ها</string>
     <string name="update_done">فهرست‌ها به‌روز شد</string>
     <string name="update_failed">به‌روزرسانی نشد؛ از فهرست ذخیره‌شده استفاده می‌شود.</string>
     <string name="method_note">اندازه‌گیری با %1$s</string>
@@ -183,27 +175,27 @@
     <string name="total">مجموع</string>
     <string name="this_month">این ماه</string>
     <string name="no_usage">هنوز مصرفی ثبت نشده.</string>
-    <string name="clear_usage">پاک کردن تاریخچه مصرف</string>
-    <string name="clear_usage_confirm">تاریخچه مصرف «%1$s» پاک شود؟</string>
+    <string name="clear_usage">پاک کردن آمار مصرف</string>
+    <string name="clear_usage_confirm">آمار مصرف «%1$s» پاک شود؟</string>
     <string name="by_config">به تفکیک کانفیگ</string>
     <string name="left">%1$s مانده</string>
     <string name="usage_note">روی همین گوشی و به تفکیک کانفیگ شمرده می‌شود. ممکن است با شمارش سرور کمی فرق داشته باشد.</string>
 
     <string name="section_connection">اتصال</string>
-    <string name="failover">تعویض کانفیگ در صورت خرابی</string>
-    <string name="failover_hint">خودش کانفیگ خوب بعدی را امتحان می‌کند.</string>
-    <string name="auto_reconnect">اتصال دوباره خودکار</string>
-    <string name="auto_reconnect_hint">بعد از عوض شدن شبکه یا قطع شدن اتصال.</string>
-    <string name="connect_on_boot">اتصال هنگام روشن شدن گوشی</string>
-    <string name="kill_switch">قطع اینترنت بدون VPN (کیل‌سوییچ)</string>
+    <string name="failover">تعویض خودکار کانفیگ</string>
+    <string name="failover_hint">اگر کانفیگ قطع شد، کانفیگ خوب بعدی وصل می‌شود.</string>
+    <string name="auto_reconnect">اتصال مجدد خودکار</string>
+    <string name="auto_reconnect_hint">بعد از عوض شدن شبکه یا قطع شدن.</string>
+    <string name="connect_on_boot">اتصال با روشن شدن گوشی</string>
+    <string name="kill_switch">اینترنت فقط با VPN (کیل‌سوییچ)</string>
     <string name="kill_switch_hint">تنظیمات VPN اندروید باز می‌شود: برای WG Client گزینه‌های «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید.</string>
-    <string name="section_routing">چه چیزهایی از VPN استفاده کنند</string>
+    <string name="section_routing">برنامه‌ها و سایت‌ها</string>
     <string name="split_apps">برنامه‌ها</string>
     <string name="split_all">همه برنامه‌ها</string>
-    <string name="split_only">فقط برنامه‌های انتخاب‌شده</string>
-    <string name="split_except">همه به جز انتخاب‌شده‌ها</string>
+    <string name="split_only">فقط انتخاب‌شده‌ها</string>
+    <string name="split_except">همه به‌جز انتخاب‌شده‌ها</string>
     <string name="split_summary_only">فقط %1$d برنامه</string>
-    <string name="split_summary_except">همه به جز %1$d برنامه</string>
+    <string name="split_summary_except">همه به‌جز %1$d برنامه</string>
     <string name="iran_direct">سایت‌های ایرانی بدون VPN</string>
     <string name="iran_direct_hint">بانک‌ها و برنامه‌های ایرانی سریع‌تر کار می‌کنند و حجم VPN مصرف نمی‌کنند.</string>
     <string name="bypass_lan">شبکه خانگی بدون VPN</string>
@@ -211,11 +203,11 @@
     <string name="custom_dns">DNS دلخواه</string>
     <string name="custom_dns_hint">خالی یعنی DNS خود کانفیگ. با ویرگول جدا کنید.</string>
     <string name="invalid_dns">آدرس DNS نامعتبر است</string>
-    <string name="section_gaming">حالت بازی</string>
+    <string name="section_gaming">گیمینگ</string>
     <string name="section_data">حجم و هشدارها</string>
     <string name="cap_alerts" formatted="false">هشدار در ۸۰٪ و ۱۰۰٪ سقف مصرف</string>
-    <string name="auto_update_data">به‌روزرسانی خودکار فهرست بازی‌ها و IPهای ایران</string>
-    <string name="update_now">الان به‌روز کن</string>
+    <string name="auto_update_data">به‌روزرسانی خودکار فهرست بازی‌ها و IP ایران</string>
+    <string name="update_now">به‌روزرسانی</string>
     <string name="section_appearance">ظاهر</string>
     <string name="language">زبان</string>
     <string name="theme">پوسته</string>
@@ -223,8 +215,8 @@
     <string name="theme_dark">تیره</string>
     <string name="theme_light">روشن</string>
     <string name="section_backup">پشتیبان‌گیری</string>
-    <string name="backup_export">ذخیره نسخه پشتیبان</string>
-    <string name="backup_import">بازیابی نسخه پشتیبان</string>
+    <string name="backup_export">تهیه پشتیبان</string>
+    <string name="backup_import">بازیابی پشتیبان</string>
     <string name="backup_hint">فایل پشتیبان کلیدهای خصوصی شما را دارد؛ آن را امن نگه دارید.</string>
     <string name="backup_done">نسخه پشتیبان ذخیره شد</string>
     <string name="backup_restored">%1$d کانفیگ بازیابی شد</string>
@@ -237,10 +229,10 @@
     <string name="about">درباره</string>
     <string name="version">نسخه %1$s</string>
     <string name="about_text">کلاینتی ساده برای AmneziaWG، WireGuard و OpenVPN، برای استفاده روزمره و بازی.</string>
-    <string name="downloads">دانلود و به‌روزرسانی</string>
+    <string name="downloads">دریافت نسخه جدید</string>
     <string name="licenses">مجوزهای متن‌باز</string>
 
-    <string name="apps_title">برنامه‌هایی که از VPN استفاده می‌کنند</string>
+    <string name="apps_title">انتخاب برنامه‌ها</string>
     <string name="presets">گروه‌های آماده</string>
     <string name="preset_games">بازی‌ها</string>
     <string name="preset_discord">دیسکورد</string>
@@ -250,7 +242,7 @@
     <string name="search_apps">جستجوی برنامه</string>
     <string name="show_system">نمایش برنامه‌های سیستمی</string>
     <string name="selected_n">%1$d انتخاب شده</string>
-    <string name="apps_gaming_note">در حالت بازی فقط بازی انتخاب‌شده (و دیسکورد) از VPN استفاده می‌کند؛ این انتخاب‌ها برای حالت روزمره است.</string>
+    <string name="apps_gaming_note">در حالت گیمینگ فقط بازی انتخابی (و دیسکورد) با VPN است؛ این انتخاب‌ها برای حالت روزمره است.</string>
     <string name="apps_reconnect_note">تغییرات از اتصال بعدی اعمال می‌شود.</string>
 
     <string name="channel_vpn">وضعیت VPN</string>
@@ -261,7 +253,7 @@
     <string name="cap_reached_title">%1$s: سقف مصرف تمام شد</string>
     <string name="cap_warning_title">%1$s: ۸۰٪ سقف مصرف استفاده شد</string>
     <string name="cap_text">%1$s از %2$s در این ماه مصرف شد</string>
-    <string name="widget_description">اتصال و دیدن وضعیت VPN</string>
+    <string name="widget_description">اتصال سریع و وضعیت VPN</string>
     <string name="widget_tap">برای اتصال بزنید</string>
     <string name="unit_b">بایت</string>
     <string name="unit_kb">کیلوبایت</string>
@@ -269,7 +261,18 @@
     <string name="unit_gb">گیگابایت</string>
     <string name="unit_tb">ترابایت</string>
     <string name="ranking_note">رتبه‌بندی بر اساس پینگ است و جیتر و افت بسته هم حساب می‌شوند؛ پینگ پایدار ۷۰ از پینگ پرنوسان ۶۴ بهتر است.</string>
-    <string name="never_tested">«تست همه» را بزنید تا ببینید کدام کانفیگ بهتر است.</string>
-    <string name="open_settings">باز کردن تنظیمات</string>
-    <string name="notifications_hint">اجازه اعلان بدهید تا سرعت و پینگ را هنگام اتصال ببینید.</string>
+    <string name="never_tested">«تست همه» را بزنید تا بهترین کانفیگ مشخص شود.</string>
+
+    <string name="game_apps">بازی‌ها با VPN</string>
+    <string name="game_apps_all">همه بازی‌های نصب‌شده</string>
+    <string name="game_apps_more">%1$s و %2$d مورد دیگر</string>
+    <string name="game_server_test">سرور تست پینگ</string>
+    <string name="pick_games">انتخاب بازی</string>
+    <string name="pick_games_hint">در حالت گیمینگ فقط برنامه‌هایی که انتخاب کنید با VPN هستند. اگر چیزی انتخاب نکنید، همه بازی‌های نصب‌شده.</string>
+    <string name="installed_games">بازی‌های نصب‌شده</string>
+    <string name="other_apps">برنامه‌های دیگر</string>
+    <string name="no_games_installed">بازی‌ای پیدا نشد. از «برنامه‌های دیگر» انتخاب کنید.</string>
+    <string name="has_ping_test">تست پینگ: %1$s</string>
+    <string name="clear_selection">پاک کردن انتخاب‌ها</string>
+    <string name="loading_apps">در حال خواندن برنامه‌ها…</string>
 </resources>

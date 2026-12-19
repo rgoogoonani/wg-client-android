@@ -23,6 +23,10 @@ import java.util.Locale
 @ReadOnlyComposable
 fun uiLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
+/** "fa" or "en", matching the strings on screen (for game and region names). */
+@Composable
+fun uiLang(): String = if (uiLocale().language == "fa") "fa" else "en"
+
 /**
  * " · " between parts of a line. In Persian a right-to-left mark keeps a
  * number from sticking to a Latin word before it ("WireGuard · ۴ گیگابایت").

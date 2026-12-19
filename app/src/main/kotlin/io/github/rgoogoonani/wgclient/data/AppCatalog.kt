@@ -9,6 +9,7 @@ import android.os.Build
 import io.github.rgoogoonani.wgclient.core.apps.AppFacts
 import io.github.rgoogoonani.wgclient.core.apps.AppPreset
 import io.github.rgoogoonani.wgclient.core.apps.AppPresetMatcher
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,4 +71,16 @@ class AppCatalog(private val context: Context) {
     }.getOrDefault(false)
 
     fun icon(pkg: String) = runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
+
+    private val icons = android.util.LruCache<String, android.graphics.Bitmap>(256)
+
+    /** App icon as a small bitmap, cached: lists scroll without decoding icons again. */
+    suspend fun iconBitmap(pkg: String, sizePx: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        val key = "$pkg@$sizePx"
+        icons.get(key) ?: runCatching { icon(pkg)?.toBitmap(sizePx, sizePx) }.getOrNull()?.also { icons.put(key, it) }
+    }
+
+    /** Label of an installed app, from the cached list when it is loaded. */
+    fun label(pkg: String): String? = cache?.firstOrNull { it.packageName == pkg }?.label
+        ?: runCatching { context.packageManager.getApplicationInfo(pkg, 0).loadLabel(context.packageManager).toString() }.getOrNull()
 }

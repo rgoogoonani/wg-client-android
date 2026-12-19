@@ -81,6 +81,7 @@ import io.github.rgoogoonani.wgclient.ui.components.ScreenTitle
 import io.github.rgoogoonani.wgclient.ui.components.SectionTitle
 import io.github.rgoogoonani.wgclient.ui.glass.GlassButton
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
+import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
 import io.github.rgoogoonani.wgclient.ui.glass.Pill
 import io.github.rgoogoonani.wgclient.ui.label
 import io.github.rgoogoonani.wgclient.ui.msText
@@ -165,7 +166,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
         if (subs.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.subscriptions)) }
             items(subs, key = { "s" + it.id }) { sub ->
-                GlassSurface(
+                GlassTile(
                     Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 ) {
@@ -234,7 +235,7 @@ fun toLatinDigits(s: String): String = buildString {
 @Composable
 private fun ConfigRow(c: VpnConfig, used: UsageStore.Total?, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val glass = LocalGlass.current
-    GlassSurface(
+    GlassTile(
         modifier.fillMaxWidth(),
         tint = if (active) Brand.Connected.copy(alpha = 0.16f) else null,
         onClick = onClick,

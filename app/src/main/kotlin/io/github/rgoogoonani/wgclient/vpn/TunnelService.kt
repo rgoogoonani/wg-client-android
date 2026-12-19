@@ -15,8 +15,6 @@ import androidx.core.app.ServiceCompat
 import io.github.rgoogoonani.wgclient.App
 import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.R
-import io.github.rgoogoonani.wgclient.core.apps.AppPreset
-import io.github.rgoogoonani.wgclient.core.apps.AppPresetMatcher
 import io.github.rgoogoonani.wgclient.core.config.Protocol
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnProfile
 import io.github.rgoogoonani.wgclient.core.config.wg.WgParser
@@ -38,6 +36,7 @@ import io.github.rgoogoonani.wgclient.engine.EngineState
 import io.github.rgoogoonani.wgclient.engine.TunHost
 import io.github.rgoogoonani.wgclient.engine.TunnelEngine
 import io.github.rgoogoonani.wgclient.engine.awg.AwgEngine
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.engine.awg.AwgNative
 import io.github.rgoogoonani.wgclient.engine.ovpn.OpenVpnEngine
 import io.github.rgoogoonani.wgclient.ui.MainActivity
@@ -63,6 +62,9 @@ import java.net.InetAddress
  * network changes. While reconnecting the tun stays up, so nothing leaks.
  */
 class TunnelService : VpnService(), TunHost {
+    /** Notifications speak the app language, also on Android 12 and older. */
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
+
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val graph by lazy { (application as App).graph }
@@ -169,11 +171,8 @@ class TunnelService : VpnService(), TunHost {
     private suspend fun buildOptions(s: AppSettings): TunOptions {
         val customDns = s.customDns.mapNotNull { IpAddress.parse(it) }
         return if (s.mode == UsageMode.GAMING) {
-            val game = s.gameId?.let { graph.sharedData.games.value.game(it) }
-            // The chosen game; if it is not installed, every installed game (Play category or known list).
-            val pkgs = game?.androidPackages.orEmpty().filter { graph.apps.isInstalled(it) }.toMutableSet()
-                .ifEmpty { graph.apps.expandPresets(setOf(AppPreset.GAMES.id)).toMutableSet() }
-            if (pkgs.isNotEmpty() && s.gamingDiscord) pkgs += AppPresetMatcher.DISCORD.filter { graph.apps.isInstalled(it) }
+            // The picked apps; else the catalog game; else every installed game (Play category or known list).
+            val pkgs = GamingApps.resolve(graph, s)
             if (pkgs.isEmpty()) {
                 graph.log.add("vpn", "gaming mode: no game installed, using the whole phone")
                 TunOptions(bypassLan = s.bypassLan, customDns = customDns, ownPackage = packageName, canExcludeRoutes = canExclude())
@@ -262,9 +261,7 @@ class TunnelService : VpnService(), TunHost {
 
     private suspend fun monitor(cfg: VpnConfig, settings: AppSettings) {
         val since = System.currentTimeMillis()
-        val gameName = if (settings.mode == UsageMode.GAMING) {
-            settings.gameId?.let { graph.sharedData.games.value.game(it)?.name?.pick(graph.language()) }
-        } else null
+        val gameName = if (settings.mode == UsageMode.GAMING) GamingApps.label(graph, settings, graph.language()) else null
         graph.vpn.set(VpnStatus.Connected(cfg, since, settings.mode, gameName))
         graph.log.add("vpn", "connected: ${cfg.name}")
         val tracker = CounterTracker()

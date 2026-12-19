@@ -76,6 +76,7 @@ import io.github.rgoogoonani.wgclient.ui.components.Sparkline
 import io.github.rgoogoonani.wgclient.ui.glass.GlassButton
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSegmented
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
+import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
 import io.github.rgoogoonani.wgclient.ui.glass.Pill
 import io.github.rgoogoonani.wgclient.ui.label
 import io.github.rgoogoonani.wgclient.ui.msText
@@ -86,6 +87,7 @@ import io.github.rgoogoonani.wgclient.ui.text
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
 import io.github.rgoogoonani.wgclient.ui.title
+import io.github.rgoogoonani.wgclient.ui.uiLang
 import io.github.rgoogoonani.wgclient.ui.uiLocale
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 
@@ -291,7 +293,7 @@ private fun GamesPage(vm: MainViewModel) {
     val regions by vm.regions.collectAsStateWithLifecycle()
     val test by vm.gameTest.collectAsStateWithLifecycle()
     val configs by vm.configs.collectAsStateWithLifecycle()
-    val lang = vm.g.language()
+    val lang = uiLang()
     val games = remember(gamesList) { vm.gamesForAndroid() }
     val s = settings ?: return
     val game = games.firstOrNull { it.id == s.gameId } ?: games.firstOrNull() ?: return
@@ -369,7 +371,7 @@ private fun ResultRow(index: Int, r: ConfigGameResult<VpnConfig>, best: Boolean,
     val locale = uiLocale()
     val res = r.result?.takeIf { it.reachable }
     val ok = res != null
-    GlassSurface(
+    GlassTile(
         Modifier.fillMaxWidth(),
         tint = if (best) Brand.Connected.copy(alpha = 0.16f) else null,
         onClick = if (ok) onConnect else null,

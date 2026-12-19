@@ -3,6 +3,7 @@ package io.github.rgoogoonani.wgclient.tile
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.graph
 import io.github.rgoogoonani.wgclient.ui.MainActivity
@@ -14,6 +15,8 @@ import kotlinx.coroutines.launch
 
 /** Quick Settings tile: one tap to connect the best config or disconnect. */
 class VpnTileService : TileService() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
+
     private var job: Job? = null
 
     override fun onStartListening() {

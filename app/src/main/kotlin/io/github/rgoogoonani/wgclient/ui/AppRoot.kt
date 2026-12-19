@@ -12,6 +12,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +60,7 @@ import io.github.rgoogoonani.wgclient.ui.glass.AuroraBackground
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
 import io.github.rgoogoonani.wgclient.ui.glass.LocalBackdrop
 import io.github.rgoogoonani.wgclient.ui.screens.AppsScreen
+import io.github.rgoogoonani.wgclient.ui.screens.GamePickerScreen
 import io.github.rgoogoonani.wgclient.ui.screens.ConfigsScreen
 import io.github.rgoogoonani.wgclient.ui.screens.HomeScreen
 import io.github.rgoogoonani.wgclient.ui.screens.ImportSheet
@@ -79,7 +83,7 @@ enum class Tab(val label: Int, val icon: ImageVector) {
 }
 
 /** Full-screen pages opened on top of the tabs. */
-enum class Sub { APPS, LOGS, SCAN }
+enum class Sub { APPS, GAMES, LOGS, SCAN }
 
 /** Navigation shared by the screens. */
 class Nav(
@@ -112,15 +116,21 @@ fun AppRoot(vm: MainViewModel) {
     )
 
     Box(Modifier.fillMaxSize()) {
-        AuroraBackground(backdrop, energy = energy)
+        AuroraBackground(
+            backdrop, energy = energy,
+            moving = status is VpnStatus.Connecting || status is VpnStatus.Reconnecting,
+        )
         CompositionLocalProvider(LocalBackdrop provides backdrop) {
+            // Screens stop at the status bar, so scrolled content never runs under the clock.
             AnimatedContent(
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
                 targetState = sub?.name ?: tab.name,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 label = "screen",
             ) { key ->
                 when (key) {
                     Sub.APPS.name -> AppsScreen(vm, onBack = { sub = null })
+                    Sub.GAMES.name -> GamePickerScreen(vm, onBack = { sub = null })
                     Sub.LOGS.name -> LogsScreen(vm, onBack = { sub = null })
                     Sub.SCAN.name -> QrScanScreen(vm, onDone = { sub = null })
                     Tab.HOME.name -> HomeScreen(vm, nav)

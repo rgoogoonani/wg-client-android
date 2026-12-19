@@ -26,11 +26,13 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.graph
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 
 /** Home screen widget: status and one-tap connect. */
 class StatusWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(appContext: Context, id: GlanceId) {
+        val context = AppLanguage.wrap(appContext)
         val s = context.graph.vpn.status.value
         val (title, color) = when (s) {
             is VpnStatus.Connected -> context.getString(R.string.status_connected) to Color(0xFF34D399)

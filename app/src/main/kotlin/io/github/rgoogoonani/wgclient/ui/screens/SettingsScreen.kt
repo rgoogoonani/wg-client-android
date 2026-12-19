@@ -1,6 +1,7 @@
 package io.github.rgoogoonani.wgclient.ui.screens
 
-import androidx.appcompat.app.AppCompatDelegate
+import io.github.rgoogoonani.wgclient.ui.uiLang
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Dns
@@ -34,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.R
@@ -64,6 +65,7 @@ fun SettingsScreen(vm: MainViewModel, nav: Nav) {
     val s = settings ?: return
     val actions = LocalActions.current
     val glass = LocalGlass.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var dnsDialog by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
     fun set(f: (AppSettings) -> AppSettings) = vm.updateSettings(f)
@@ -105,6 +107,11 @@ fun SettingsScreen(vm: MainViewModel, nav: Nav) {
 
         SectionTitle(stringResource(R.string.section_gaming))
         Card {
+            ClickRow(
+                stringResource(R.string.game_apps),
+                if (s.gameApps.isEmpty()) stringResource(R.string.game_apps_all) else stringResource(R.string.selected_n, s.gameApps.size),
+                Icons.Rounded.SportsEsports,
+            ) { nav.open(Sub.GAMES) }
             SwitchRow(stringResource(R.string.with_discord), stringResource(R.string.mode_gaming_hint), s.gamingDiscord, { v -> set { it.copy(gamingDiscord = v) } })
         }
 
@@ -121,8 +128,8 @@ fun SettingsScreen(vm: MainViewModel, nav: Nav) {
                 Text(stringResource(R.string.language), color = glass.textDim, style = MaterialTheme.typography.labelLarge)
                 GlassSegmented(
                     listOf(stringResource(R.string.lang_fa), stringResource(R.string.lang_en)),
-                    if (vm.g.language() == "fa") 0 else 1,
-                    { i -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(if (i == 0) "fa" else "en")) },
+                    if (uiLang() == "fa") 0 else 1,
+                    { i -> AppLanguage.set(context, if (i == 0) "fa" else "en") },
                 )
                 Text(stringResource(R.string.theme), color = glass.textDim, style = MaterialTheme.typography.labelLarge)
                 GlassSegmented(

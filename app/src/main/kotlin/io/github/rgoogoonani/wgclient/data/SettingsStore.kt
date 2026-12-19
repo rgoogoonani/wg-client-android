@@ -33,6 +33,8 @@ data class AppSettings(
     val smartConnect: Boolean = true,
     val gameId: String? = null,
     val gameRegionId: String? = null,
+    /** Apps the user picked for Gaming mode; empty means every installed game. */
+    val gameApps: Set<String> = emptySet(),
     val gamingDiscord: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val capAlerts: Boolean = true,
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val smartConnect = booleanPreferencesKey("smart_connect")
         val gameId = stringPreferencesKey("game_id")
         val gameRegion = stringPreferencesKey("game_region")
+        val gameApps = stringSetPreferencesKey("game_apps")
         val gamingDiscord = booleanPreferencesKey("gaming_discord")
         val theme = stringPreferencesKey("theme")
         val capAlerts = booleanPreferencesKey("cap_alerts")
@@ -90,6 +93,7 @@ class SettingsStore(private val context: Context) {
             p[K.smartConnect] = s.smartConnect
             set(K.gameId, s.gameId)
             set(K.gameRegion, s.gameRegionId)
+            p[K.gameApps] = s.gameApps
             p[K.gamingDiscord] = s.gamingDiscord
             p[K.theme] = s.theme.name
             p[K.capAlerts] = s.capAlerts
@@ -116,6 +120,7 @@ class SettingsStore(private val context: Context) {
             smartConnect = p[K.smartConnect] ?: d.smartConnect,
             gameId = p[K.gameId],
             gameRegionId = p[K.gameRegion],
+            gameApps = p[K.gameApps] ?: d.gameApps,
             gamingDiscord = p[K.gamingDiscord] ?: d.gamingDiscord,
             theme = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: d.theme,
             capAlerts = p[K.capAlerts] ?: d.capAlerts,

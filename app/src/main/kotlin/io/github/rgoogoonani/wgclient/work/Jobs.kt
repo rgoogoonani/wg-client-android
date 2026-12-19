@@ -75,4 +75,4 @@ class SubscriptionWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
 
 /** Gaming mode pauses background downloads so nothing competes with the match. */
 private fun gaming(g: io.github.rgoogoonani.wgclient.AppGraph): Boolean =
-    (g.vpn.status.value as? VpnStatus.Connected)?.gameName != null
+    (g.vpn.status.value as? VpnStatus.Connected)?.mode == io.github.rgoogoonani.wgclient.data.UsageMode.GAMING

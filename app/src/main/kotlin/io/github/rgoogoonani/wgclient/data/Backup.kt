@@ -56,6 +56,7 @@ data class BackupSettings(
     val smartConnect: Boolean = true,
     val gameId: String? = null,
     val gameRegionId: String? = null,
+    val gameApps: Set<String> = emptySet(),
     val gamingDiscord: Boolean = true,
     val theme: String? = null,
     val capAlerts: Boolean = true,
@@ -82,7 +83,7 @@ class BackupManager(
                 mode = s.mode.name, splitMode = s.splitMode.name, splitApps = s.splitApps, splitPresets = s.splitPresets,
                 iranDirect = s.iranDirect, bypassLan = s.bypassLan, customDns = s.customDns,
                 autoReconnect = s.autoReconnect, failover = s.failover, smartConnect = s.smartConnect,
-                gameId = s.gameId, gameRegionId = s.gameRegionId, gamingDiscord = s.gamingDiscord,
+                gameId = s.gameId, gameRegionId = s.gameRegionId, gameApps = s.gameApps, gamingDiscord = s.gamingDiscord,
                 theme = s.theme.name, capAlerts = s.capAlerts, autoUpdateData = s.autoUpdateData,
             ),
         )
@@ -124,7 +125,7 @@ class BackupManager(
                     splitMode = b.splitMode?.let { runCatching { SplitMode.valueOf(it) }.getOrNull() } ?: s.splitMode,
                     splitApps = b.splitApps, splitPresets = b.splitPresets, iranDirect = b.iranDirect, bypassLan = b.bypassLan,
                     customDns = b.customDns, autoReconnect = b.autoReconnect, failover = b.failover, smartConnect = b.smartConnect,
-                    gameId = b.gameId, gameRegionId = b.gameRegionId, gamingDiscord = b.gamingDiscord,
+                    gameId = b.gameId, gameRegionId = b.gameRegionId, gameApps = b.gameApps, gamingDiscord = b.gamingDiscord,
                     theme = b.theme?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: s.theme,
                     capAlerts = b.capAlerts, autoUpdateData = b.autoUpdateData,
                 )

@@ -75,6 +75,7 @@ import io.github.rgoogoonani.wgclient.ui.durationText
 import io.github.rgoogoonani.wgclient.ui.glass.GlassButton
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSegmented
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
+import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
 import io.github.rgoogoonani.wgclient.ui.glass.Pill
 import io.github.rgoogoonani.wgclient.ui.label
 import io.github.rgoogoonani.wgclient.ui.message
@@ -83,9 +84,19 @@ import io.github.rgoogoonani.wgclient.ui.bytesText
 import io.github.rgoogoonani.wgclient.ui.speedText
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
+import io.github.rgoogoonani.wgclient.ui.uiLang
 import io.github.rgoogoonani.wgclient.ui.uiLocale
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import kotlinx.coroutines.delay
+import io.github.rgoogoonani.wgclient.ui.Sub
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 
 @Composable
 fun HomeScreen(vm: MainViewModel, nav: Nav) {
@@ -336,7 +347,7 @@ fun PickerRow(
     onClick: () -> Unit,
 ) {
     val glass = LocalGlass.current
-    GlassSurface(
+    GlassTile(
         Modifier.fillMaxWidth(),
         tint = if (selected) Brand.Violet.copy(alpha = 0.30f) else null,
         onClick = onClick,
@@ -365,25 +376,43 @@ fun io.github.rgoogoonani.wgclient.core.config.Protocol.label(): String = when (
 private fun GameCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
     val glass = LocalGlass.current
     val games by vm.games.collectAsStateWithLifecycle()
-    val lang = vm.g.language()
+    val lang = uiLang()
     val game = s.gameId?.let { games.game(it) }
     val region = game?.regions?.firstOrNull { it.id == s.gameRegionId }
+    val picked = s.gameApps.toList()
+    val firstLabel by produceState<String?>(null, picked.firstOrNull()) {
+        value = picked.firstOrNull()?.let { p -> vm.io { vm.g.apps.label(p) } }
+    }
     GlassCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.SportsEsports, null, tint = Brand.Pink)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.game_pick), color = glass.textDim, style = MaterialTheme.typography.labelMedium)
-                Text(
-                    game?.name?.pick(lang)?.let { n -> region?.name?.pick(lang)?.let { "$n · $it" } ?: n } ?: "—",
-                    color = glass.text, style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
+        // Which apps go through the VPN: tap to pick from installed apps.
+        GameCardRow(
+            icon = { GameAppIcons(vm, picked) },
+            label = stringResource(R.string.game_apps),
+            value = when {
+                picked.isEmpty() -> stringResource(R.string.game_apps_all)
+                picked.size == 1 -> firstLabel ?: picked[0]
+                else -> stringResource(R.string.game_apps_more, firstLabel ?: picked[0], picked.size - 1)
+            },
+            onClick = { nav.open(Sub.GAMES) },
+        )
+        // Where the ping test measures.
+        GameCardRow(
+            icon = { Icon(Icons.Rounded.Public, null, tint = Brand.Cyan) },
+            label = stringResource(R.string.game_server_test),
+            value = game?.name?.pick(lang)?.let { n -> region?.name?.pick(lang)?.let { "$n · $it" } ?: n } ?: "—",
+            onClick = { nav.setQualityPage(1); nav.goTab(Tab.QUALITY) },
+        )
         Spacer(Modifier.height(10.dp))
         GlassButton(
             stringResource(R.string.find_best),
-            onClick = { nav.setQualityPage(1); nav.goTab(Tab.QUALITY) },
+            onClick = {
+                // Open the game test and start it, so the button does what it says.
+                nav.setQualityPage(1)
+                nav.goTab(Tab.QUALITY)
+                if (game != null && region != null) {
+                    if (vm.configs.value.isEmpty()) vm.say(R.string.add_configs_first) else vm.testGame(game, region)
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
             accent = Brand.Pink,
         )
@@ -391,4 +420,42 @@ private fun GameCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
         SwitchRow(stringResource(R.string.with_discord), null, s.gamingDiscord, { v -> vm.updateSettings { it.copy(gamingDiscord = v) } })
     }
     LaunchedEffect(game?.id) { game?.let(vm::loadRegions) }
+}
+
+@Composable
+private fun GameCardRow(icon: @Composable () -> Unit, label: String, value: String, onClick: () -> Unit) {
+    val glass = LocalGlass.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.CenterStart) { icon() }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = glass.textDim, style = MaterialTheme.typography.labelMedium)
+            Text(value, color = glass.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = glass.textDim)
+    }
+}
+
+/** Up to three icons of the picked apps, overlapping; a gamepad when none is picked. */
+@Composable
+private fun GameAppIcons(vm: MainViewModel, picked: List<String>) {
+    val icons by produceState(emptyList<ImageBitmap>(), picked) {
+        value = picked.take(3).mapNotNull { vm.g.apps.iconBitmap(it, 96)?.asImageBitmap() }
+    }
+    if (icons.isEmpty()) {
+        Icon(Icons.Rounded.SportsEsports, null, tint = Brand.Pink)
+        return
+    }
+    Box {
+        icons.forEachIndexed { i, icon ->
+            Image(icon, null, Modifier.padding(start = (i * 10).dp).size(28.dp).clip(CircleShape))
+        }
+    }
 }

@@ -21,6 +21,7 @@ import io.github.rgoogoonani.wgclient.importer.Importer
 import io.github.rgoogoonani.wgclient.quality.LineMonitor
 import io.github.rgoogoonani.wgclient.quality.MonitorTargets
 import io.github.rgoogoonani.wgclient.quality.Tester
+import io.github.rgoogoonani.wgclient.vpn.GamingApps
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import io.github.rgoogoonani.wgclient.work.Jobs
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +210,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun chooseGame(gameId: String, regionId: String?) = updateSettings { it.copy(gameId = gameId, gameRegionId = regionId) }
+
+    /**
+     * Adds or removes an installed app for Gaming mode. When the ping test's
+     * game is no longer among the picked apps, it follows a picked game the
+     * server list knows (the one just added first).
+     */
+    fun toggleGameApp(pkg: String) = updateSettings { s ->
+        val next = if (pkg in s.gameApps) s.gameApps - pkg else s.gameApps + pkg
+        val list = games.value
+        val current = s.gameId?.let(list::game)
+        val known = if (current != null && current.androidPackages.any { it in next }) null
+        else (listOf(pkg).filter { it in next } + next).firstNotNullOfOrNull { GamingApps.catalogGame(list, it) }
+        if (known != null) s.copy(gameApps = next, gameId = known.id, gameRegionId = null) else s.copy(gameApps = next)
+    }
+
+    fun clearGameApps() = updateSettings { it.copy(gameApps = emptySet()) }
 
     // --- line monitor
 

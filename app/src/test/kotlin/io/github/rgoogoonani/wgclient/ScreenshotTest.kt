@@ -1,11 +1,9 @@
 package io.github.rgoogoonani.wgclient
 
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -29,7 +27,15 @@ import io.github.rgoogoonani.wgclient.ui.GameTestState
 import io.github.rgoogoonani.wgclient.ui.MainActivity
 import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.vpn.LiveStats
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import org.robolectric.Shadows.shadowOf
+import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -128,7 +134,7 @@ abstract class ScreenTestBase {
     }
 
     protected fun launch(lang: String): ActivityScenario<MainActivity> {
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
+        AppLanguage.set(app, lang)
         // Robolectric does not apply per-app locales to resources by itself.
         RuntimeEnvironment.setQualifiers("+$lang")
         val s = ActivityScenario.launch(MainActivity::class.java)
@@ -139,6 +145,19 @@ abstract class ScreenTestBase {
     protected fun shot(name: String) {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$out/$name.png")
+    }
+
+    /** Reads a label in the launched locale, so tests follow wording changes. */
+    protected fun str(id: Int): String = RuntimeEnvironment.getApplication().getString(id)
+
+    protected fun <T> eventually(read: () -> T, ok: (T) -> Boolean): T {
+        val end = System.currentTimeMillis() + 5_000
+        while (true) {
+            compose.waitForIdle()
+            val v = read()
+            if (ok(v) || System.currentTimeMillis() > end) return v
+            Thread.sleep(50)
+        }
     }
 
     protected fun tab(label: String) {
@@ -160,18 +179,18 @@ class PersianScreensTest : ScreenTestBase() {
     fun persianDark() {
         seed(ThemeMode.DARK)
         launch("fa").use { scenario ->
-            compose.onNodeWithText("روزمره").assertExists()
-            compose.onNodeWithText("وصل است").assertExists()
+            compose.onNodeWithText(str(R.string.mode_everyday)).assertExists()
+            compose.onNodeWithText(str(R.string.status_connected)).assertExists()
             shot("01_home_fa_dark")
-            tab("کانفیگ‌ها")
+            tab(str(R.string.tab_configs))
             compose.onNodeWithText("Turkey fast").assertExists()
             shot("02_configs_fa_dark")
-            tab("کیفیت")
-            compose.onNodeWithText("مسیر تا سرور VPN کند است").assertExists()
+            tab(str(R.string.tab_quality))
+            compose.onNodeWithText(str(R.string.diag_server_route)).assertExists()
             shot("03_line_fa_dark")
-            tab("مصرف")
+            tab(str(R.string.tab_usage))
             shot("05_usage_fa_dark")
-            tab("تنظیمات")
+            tab(str(R.string.tab_settings))
             shot("06_settings_fa_dark")
             scenario.onActivity { }
         }
@@ -205,12 +224,12 @@ class GamingScreensTest : ScreenTestBase() {
                 }
                 vm.showGameTest(GameTestState("pubg-mobile", "middle-east", false, 5, 5, Ranking.rank(results)))
             }
-            tab("کیفیت")
-            compose.onNodeWithText("سرور بازی‌ها").performClick()
+            tab(str(R.string.tab_quality))
+            compose.onNodeWithText(str(R.string.tab_games)).performClick()
             compose.waitForIdle()
-            compose.onNodeWithText("بهترین برای این بازی").assertExists()
+            compose.onNodeWithText(str(R.string.best_for_game)).assertExists()
             shot("04_games_fa_dark")
-            compose.onNodeWithText("خط شما").performClick()
+            compose.onNodeWithText(str(R.string.tab_line)).performClick()
             shot("08_line_gaming_fa_dark")
         }
     }
@@ -224,7 +243,7 @@ class EnglishScreensTest : ScreenTestBase() {
     fun englishLight() {
         seed(ThemeMode.LIGHT)
         launch("en").use {
-            compose.onNodeWithText("Everyday").assertExists()
+            compose.onNodeWithText(str(R.string.mode_everyday)).assertExists()
             shot("09_home_en_light")
             tab("Quality")
             shot("10_line_en_light")
@@ -244,11 +263,63 @@ class WelcomeScreenshotTest : ScreenTestBase() {
         runBlocking { g.settings.update { it.copy(theme = ThemeMode.DARK) } }
         launch("fa").use {
             shot("00_welcome_fa_dark")
-            compose.onNodeWithText("خوش آمدید!").assertExists()
-            compose.onNodeWithText("افزودن کانفیگ").performClick()
+            compose.onNodeWithText(str(R.string.welcome_title)).assertExists()
+            compose.onNodeWithText(str(R.string.add_config)).performClick()
             compose.waitForIdle()
-            compose.onNodeWithText("فایل یا زیپ").assertExists()
+            compose.onNodeWithText(str(R.string.import_file)).assertExists()
             shot("00b_import_fa_dark")
         }
     }
 }
+
+/** Gaming mode's game picker, fed with a few installed apps. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class GamePickerScreenTest : ScreenTestBase() {
+    private fun install(pkg: String, label: String, game: Boolean) {
+        val ai = ApplicationInfo().apply {
+            packageName = pkg
+            nonLocalizedLabel = label
+            if (game) category = ApplicationInfo.CATEGORY_GAME
+        }
+        val pi = PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = ai
+            requestedPermissions = arrayOf(android.Manifest.permission.INTERNET)
+        }
+        shadowOf(app.packageManager).installPackage(pi)
+    }
+
+    @Test
+    fun pickGamesFromInstalledApps() {
+        install("com.tencent.ig", "PUBG MOBILE", game = true)
+        // The server list knows Free Fire, although Android does not call it a game here.
+        install("com.dts.freefireth", "Free Fire", game = false)
+        install("com.supercell.clashroyale", "Clash Royale", game = true)
+        install("com.example.racing", "Asphalt Racing", game = true)
+        install("com.discord", "Discord", game = false)
+        install("org.telegram.messenger", "Telegram", game = false)
+        seed(ThemeMode.DARK, UsageMode.GAMING)
+        runBlocking { g.settings.update { it.copy(gameApps = setOf("com.tencent.ig")) } }
+        launch("fa").use {
+            compose.onRoot().performTouchInput { swipeUp(durationMillis = 400) }
+            compose.waitForIdle()
+            shot("13_home_game_card_fa_dark")
+            compose.onNodeWithText(str(R.string.game_apps), useUnmergedTree = true).performScrollTo()
+            compose.onNodeWithText(str(R.string.game_apps), useUnmergedTree = true).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(str(R.string.installed_games)).assertExists()
+            compose.onNodeWithText("Free Fire").assertExists()
+            compose.onNodeWithText(str(R.string.other_apps)).assertExists()
+            shot("12_pick_games_fa_dark")
+            compose.onNodeWithText("Clash Royale").performClick()
+            // Settings are written off the main thread: poll in real time.
+            val s = eventually({ runBlocking { g.settings.current() } }) { it.gameApps.size == 2 }
+            assertEquals(setOf("com.tencent.ig", "com.supercell.clashroyale"), s.gameApps)
+            // PUBG is still picked, so the ping test stays on PUBG Mobile.
+            assertEquals("pubg-mobile", s.gameId)
+        }
+    }
+}
+

@@ -3,8 +3,7 @@ package io.github.rgoogoonani.wgclient
 import android.app.Application
 import androidx.work.Configuration
 import android.content.Context
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.data.AppCatalog
 import io.github.rgoogoonani.wgclient.data.BackupManager
 import io.github.rgoogoonani.wgclient.data.ConfigStore
@@ -108,11 +107,8 @@ class AppGraph(val context: Context) {
     /** Usage per config in the current (calendar) month. */
     fun monthTotals() = usage.totalsSince(months().startOf(java.time.LocalDate.now()))
 
-    /** "fa" or "en", following the per-app language. */
-    fun language(): String {
-        val tags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        return if (tags.isEmpty() || tags.startsWith("fa")) "fa" else "en"
-    }
+    /** "fa" or "en": the language the app is showing. */
+    fun language(): String = AppLanguage.current(context)
 }
 
 class App : Application(), Configuration.Provider {
@@ -127,10 +123,8 @@ class App : Application(), Configuration.Provider {
         super.onCreate()
         graph = AppGraph(this)
         // Persian first: until the user picks a language, the app speaks Persian.
-        if (AppCompatDelegate.getApplicationLocales().isEmpty) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("fa"))
-        }
-        Notifications.createChannels(this)
+        AppLanguage.applyDefault(this)
+        Notifications.createChannels(AppLanguage.wrap(this))
         Jobs.schedule(this)
         graph.observe()
         graph.log.add("app", "WG Client ${BuildConfig.VERSION_NAME} started")

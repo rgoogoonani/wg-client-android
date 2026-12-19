@@ -55,6 +55,7 @@ import io.github.rgoogoonani.wgclient.ui.components.SectionTitle
 import io.github.rgoogoonani.wgclient.ui.components.UsageBars
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSegmented
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
+import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
 import io.github.rgoogoonani.wgclient.ui.number
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
@@ -146,7 +147,7 @@ fun UsageScreen(vm: MainViewModel) {
                 val total = month.values.sumOf { it.total }.coerceAtLeast(1)
                 configs.sortedByDescending { month[it.id]?.total ?: 0 }.forEach { c ->
                     val used = month[c.id]?.total ?: 0
-                    GlassSurface(
+                    GlassTile(
                         Modifier.fillMaxWidth(), onClick = { configId = c.id },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
                     ) {

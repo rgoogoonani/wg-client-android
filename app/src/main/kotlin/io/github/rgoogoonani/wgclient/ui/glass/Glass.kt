@@ -1,12 +1,9 @@
 package io.github.rgoogoonani.wgclient.ui.glass
 
 import android.os.Build
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -62,16 +60,26 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 
 private val hasBlur = Build.VERSION.SDK_INT >= 31
 
-/** Slowly drifting aurora blobs; recorded into [backdrop] for the glass. */
+/**
+ * Aurora blobs, recorded into [backdrop] for the glass.
+ *
+ * The blobs drift only while [moving] (connecting). A still background matters:
+ * every glass surface re-blurs whatever is behind it each time the background
+ * changes, so a never-ending animation kept the GPU busy on every frame.
+ */
 @Composable
-fun AuroraBackground(backdrop: LayerBackdrop, modifier: Modifier = Modifier, energy: Float = 0f) {
+fun AuroraBackground(backdrop: LayerBackdrop, modifier: Modifier = Modifier, energy: Float = 0f, moving: Boolean = false) {
     val glass = LocalGlass.current
-    val t = rememberInfiniteTransition(label = "aurora")
-    val phase by t.animateFloat(
-        0f, (2 * Math.PI).toFloat(),
-        infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Restart), label = "phase"
-    )
+    val phaseAnim = remember { Animatable(0f) }
+    LaunchedEffect(moving) {
+        if (moving) {
+            while (true) {
+                phaseAnim.animateTo(phaseAnim.value + (2 * Math.PI).toFloat(), tween(26_000, easing = LinearEasing))
+            }
+        }
+    }
     Canvas(modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        val phase = phaseAnim.value
         drawRect(glass.base)
         val w = size.width
         val h = size.height
@@ -131,6 +139,36 @@ fun GlassSurface(
                 if (onClick != null) Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
                 else Modifier
             )
+            .padding(contentPadding),
+        content = content,
+    )
+}
+
+/**
+ * Light glass for items repeated in lists (configs, apps, test results, usage
+ * rows): a translucent fill with a soft sheen and edge, without sampling the
+ * backdrop. Real glass blurs what is behind it on every frame it moves, which is
+ * fine for a few panels but made long lists stutter.
+ */
+@Composable
+fun GlassTile(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    tint: Color? = null,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val glass = LocalGlass.current
+    val fill = tint ?: glass.surfaceTint
+    val sheen = Color.White.copy(alpha = if (glass.dark) 0.06f else 0.20f)
+    Box(
+        modifier
+            .clip(shape)
+            .background(fill)
+            .background(Brush.verticalGradient(listOf(sheen, Color.Transparent)))
+            .border(0.7.dp, Brush.linearGradient(listOf(glass.stroke, glass.stroke.copy(alpha = 0.05f))), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content,
     )

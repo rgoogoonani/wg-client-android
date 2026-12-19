@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.core.apps.AppPreset
@@ -60,10 +59,9 @@ import io.github.rgoogoonani.wgclient.ui.components.SectionTitle
 import io.github.rgoogoonani.wgclient.ui.components.SwitchRow
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSegmented
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
+import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Per-app split tunneling for everyday mode: mode, one-tap groups, and the app list. */
 @Composable
@@ -141,7 +139,7 @@ fun AppsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
             if (apps == null) {
-                item { Text(stringResource(R.string.measuring), color = glass.textDim, modifier = Modifier.padding(24.dp)) }
+                item { Text(stringResource(R.string.loading_apps), color = glass.textDim, modifier = Modifier.padding(24.dp)) }
             }
             items(list, key = { it.packageName }) { app ->
                 AppRow(vm, app, checked = app.packageName in s.splitApps) { toggle(app.packageName) }
@@ -151,13 +149,14 @@ fun AppsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 }
 
+/** One installed app with its icon and a checkbox. */
 @Composable
-private fun AppRow(vm: MainViewModel, app: AppCatalog.App, checked: Boolean, onToggle: () -> Unit) {
+internal fun AppRow(vm: MainViewModel, app: AppCatalog.App, checked: Boolean, subtitle: String? = null, onToggle: () -> Unit) {
     val glass = LocalGlass.current
     val icon by produceState<ImageBitmap?>(null, app.packageName) {
-        value = withContext(Dispatchers.IO) { runCatching { vm.g.apps.icon(app.packageName)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+        value = vm.g.apps.iconBitmap(app.packageName, 96)?.asImageBitmap()
     }
-    GlassSurface(
+    GlassTile(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
         tint = if (checked) Brand.Violet.copy(alpha = 0.18f) else null,
         onClick = onToggle,
@@ -170,7 +169,7 @@ private fun AppRow(vm: MainViewModel, app: AppCatalog.App, checked: Boolean, onT
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(app.label, color = glass.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.packageName, color = glass.textDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle ?: app.packageName, color = glass.textDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Checkbox(
                 checked = checked, onCheckedChange = { onToggle() },

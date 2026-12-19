@@ -7,6 +7,7 @@ import io.github.rgoogoonani.wgclient.data.TestSummary
 import io.github.rgoogoonani.wgclient.data.UsageMode
 import io.github.rgoogoonani.wgclient.util.Months
 import io.github.rgoogoonani.wgclient.vpn.ConnectPlanner
+import io.github.rgoogoonani.wgclient.vpn.GamingApps
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
@@ -71,7 +72,7 @@ class DataLayerTest {
         val c = g.configs.list().single()
         g.configs.update(c.copy(favorite = true, capBytes = 5L shl 30))
         g.configs.addSubscription("sub", "https://example.com/sub")
-        g.settings.update { it.copy(mode = UsageMode.GAMING, gameId = "pubg-mobile", splitApps = setOf("com.discord")) }
+        g.settings.update { it.copy(mode = UsageMode.GAMING, gameId = "pubg-mobile", splitApps = setOf("com.discord"), gameApps = setOf("com.tencent.ig")) }
 
         val out = File(app.cacheDir, "backup.json")
         g.backup.export(Uri.fromFile(out))
@@ -79,7 +80,7 @@ class DataLayerTest {
 
         g.configs.delete(g.configs.list().map { it.id })
         g.configs.deleteSubscription(g.configs.listSubscriptions().single().id, withConfigs = true)
-        g.settings.update { it.copy(mode = UsageMode.EVERYDAY, gameId = null, splitApps = emptySet()) }
+        g.settings.update { it.copy(mode = UsageMode.EVERYDAY, gameId = null, splitApps = emptySet(), gameApps = emptySet()) }
 
         assertEquals(1, g.backup.restore(Uri.fromFile(out)))
         val restored = g.configs.list().single()
@@ -90,6 +91,7 @@ class DataLayerTest {
         assertEquals(UsageMode.GAMING, s.mode)
         assertEquals("pubg-mobile", s.gameId)
         assertEquals(setOf("com.discord"), s.splitApps)
+        assertEquals(setOf("com.tencent.ig"), s.gameApps)
 
         // Restoring twice does not duplicate configs.
         assertEquals(0, g.backup.restore(Uri.fromFile(out)))
@@ -143,5 +145,22 @@ class DataLayerTest {
         val pinned = ConnectPlanner.order(g.configs.list(), g.settings.current(), requested = byName.getValue("dead").id)
         assertEquals("dead", pinned.first().name)
         assertNotNull(pinned.firstOrNull { it.name == "fast" })
+    }
+
+    @Test
+    fun gamingModeTunnelsThePickedAppsFirst() = runBlocking<Unit> {
+        val installed = setOf("com.tencent.ig", "com.discord", "com.supercell.clashroyale", "com.example.game")
+        val games = suspend { setOf("com.supercell.clashroyale", "com.example.game") }
+        fun choose(picked: Set<String>, catalog: List<String>, discord: Boolean) = runBlocking {
+            GamingApps.choose(picked, catalog, games, { it in installed }, discord)
+        }
+        // Picked apps win; an uninstalled pick is dropped.
+        assertEquals(setOf("com.tencent.ig", "com.discord"), choose(setOf("com.tencent.ig", "gone.app"), emptyList(), true))
+        // Nothing picked (or all gone): the catalog game's installed packages.
+        assertEquals(setOf("com.tencent.ig"), choose(setOf("gone.app"), listOf("com.pubg.krmobile", "com.tencent.ig"), false))
+        // Neither: every installed game.
+        assertEquals(games(), choose(emptySet(), emptyList(), false))
+        // Picking a catalog game's package links its servers for the ping test.
+        assertEquals("pubg-mobile", GamingApps.catalogGame(g.sharedData.games.value, "com.tencent.ig")?.id)
     }
 }
