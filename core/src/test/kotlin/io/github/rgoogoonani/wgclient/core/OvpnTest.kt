@@ -130,10 +130,10 @@ class OvpnTest {
     @Test
     fun runtimeConfigAddsManagement() {
         val p = OvpnProfile.build(TestData.ovpnInline)
-        val rt = OvpnManagement.runtimeConfig(p, "/data/user/0/app/cache/mgmt.sock", "WG Client 1.0")
+        val rt = OvpnManagement.runtimeConfig(p, "/data/user/0/app/cache/mgmt.sock", "Green Ping Client 1.0")
         assertTrue(rt.contains("management /data/user/0/app/cache/mgmt.sock unix\nmanagement-client\n"))
         assertTrue(rt.contains("management-hold\n"))
-        assertTrue(rt.contains("setenv IV_GUI_VER \"WG Client 1.0\""))
+        assertTrue(rt.contains("setenv IV_GUI_VER \"Green Ping Client 1.0\""))
     }
 
     @Test

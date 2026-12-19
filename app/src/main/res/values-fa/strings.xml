@@ -188,7 +188,7 @@
     <string name="auto_reconnect_hint">بعد از عوض شدن شبکه یا قطع شدن.</string>
     <string name="connect_on_boot">اتصال با روشن شدن گوشی</string>
     <string name="kill_switch">اینترنت فقط با VPN (کیل‌سوییچ)</string>
-    <string name="kill_switch_hint">تنظیمات VPN اندروید باز می‌شود: برای WG Client گزینه‌های «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید.</string>
+    <string name="kill_switch_hint">تنظیمات VPN اندروید باز می‌شود: برای Green Ping Client گزینه‌های «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید.</string>
     <string name="section_routing">برنامه‌ها و سایت‌ها</string>
     <string name="split_apps">برنامه‌ها</string>
     <string name="split_all">همه برنامه‌ها</string>
@@ -220,7 +220,7 @@
     <string name="backup_hint">فایل پشتیبان کلیدهای خصوصی شما را دارد؛ آن را امن نگه دارید.</string>
     <string name="backup_done">نسخه پشتیبان ذخیره شد</string>
     <string name="backup_restored">%1$d کانفیگ بازیابی شد</string>
-    <string name="backup_invalid">این فایل پشتیبان WG Client نیست.</string>
+    <string name="backup_invalid">این فایل پشتیبان Green Ping Client نیست.</string>
     <string name="section_help">راهنما</string>
     <string name="logs">گزارش‌ها</string>
     <string name="logs_hint">برای رفع مشکل. کلیدها و رمزها هرگز ثبت نمی‌شوند.</string>

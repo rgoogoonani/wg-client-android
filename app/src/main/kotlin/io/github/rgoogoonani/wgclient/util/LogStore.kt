@@ -16,7 +16,7 @@ class LogStore(private val capacity: Int = 3000) {
 
     fun add(tag: String, message: String) {
         val line = "${LocalTime.now().format(fmt)} $tag ${redact(message)}"
-        Log.i("WGClient", line)
+        Log.i("GreenPing", line)
         synchronized(lines) {
             if (lines.size == capacity) lines.removeFirst()
             lines.addLast(line)

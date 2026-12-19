@@ -110,7 +110,7 @@ object OvpnManagement {
     fun runtimeConfig(profile: OvpnProfile, socketPath: String, guiVersion: String): String = buildString {
         append(profile.text)
         if (!endsWith("\n")) append('\n')
-        append("# --- added by WG Client ---\n")
+        append("# --- added by Green Ping Client ---\n")
         append("management ").append(OvpnParser.quote(socketPath)).append(" unix\n")
         append("management-client\n")
         append("management-query-passwords\n")

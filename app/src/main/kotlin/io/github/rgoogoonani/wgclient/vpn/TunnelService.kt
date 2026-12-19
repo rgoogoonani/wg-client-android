@@ -218,7 +218,7 @@ class TunnelService : VpnService(), TunHost {
                     profile = profile,
                     username = cfg.username ?: profile.embeddedUsername,
                     password = cfg.password ?: profile.embeddedPassword,
-                    guiVersion = "WGClient-${BuildConfig.VERSION_NAME}",
+                    guiVersion = "GreenPingClient-${BuildConfig.VERSION_NAME}",
                 )
             }
             else -> AwgEngine(cfg.name, WgParser.parse(cfg.body).getOrThrow())

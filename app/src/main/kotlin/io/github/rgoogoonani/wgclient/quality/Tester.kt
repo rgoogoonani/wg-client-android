@@ -147,7 +147,7 @@ class Tester(private val context: Context, private val log: LogStore) {
             profile = profile,
             username = c.username ?: profile.embeddedUsername,
             password = c.password ?: profile.embeddedPassword,
-            guiVersion = "WGClient-${BuildConfig.VERSION_NAME}",
+            guiVersion = "GreenPingClient-${BuildConfig.VERSION_NAME}",
         )
         val started = System.currentTimeMillis()
         try {

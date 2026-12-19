@@ -17,7 +17,7 @@ object Http {
             c.connectTimeout = timeoutMs
             c.readTimeout = timeoutMs
             c.instanceFollowRedirects = true
-            c.setRequestProperty("User-Agent", "WGClient/${BuildConfig.VERSION_NAME} (Android)")
+            c.setRequestProperty("User-Agent", "GreenPingClient/${BuildConfig.VERSION_NAME} (Android)")
             c.setRequestProperty("Accept", "*/*")
             val code = c.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">WG Client</string>
+    <string name="app_name" translatable="false">Green Ping Client</string>
 
     <!-- Common -->
     <string name="cancel">Cancel</string>
@@ -202,7 +202,7 @@
     <string name="auto_reconnect_hint">After the network changes or the connection drops.</string>
     <string name="connect_on_boot">Connect at startup</string>
     <string name="kill_switch">Internet only via VPN (kill switch)</string>
-    <string name="kill_switch_hint">Opens Android\'s VPN settings: turn on “Always-on VPN” and “Block connections without VPN” for WG Client.</string>
+    <string name="kill_switch_hint">Opens Android\'s VPN settings: turn on “Always-on VPN” and “Block connections without VPN” for Green Ping Client.</string>
     <string name="section_routing">Apps and sites</string>
     <string name="split_apps">Apps</string>
     <string name="split_all">All apps</string>
@@ -236,7 +236,7 @@
     <string name="backup_hint">The backup holds your private keys: keep the file safe.</string>
     <string name="backup_done">Backup saved</string>
     <string name="backup_restored">%1$d configs restored</string>
-    <string name="backup_invalid">This is not a WG Client backup.</string>
+    <string name="backup_invalid">This is not a Green Ping Client backup.</string>
     <string name="section_help">Help</string>
     <string name="logs">Logs</string>
     <string name="logs_hint">For troubleshooting. Keys and passwords are never logged.</string>

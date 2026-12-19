@@ -49,7 +49,7 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
         item {
             ScreenTitle(stringResource(R.string.logs)) {
                 GlassIconButton(Icons.Rounded.Share, stringResource(R.string.share), {
-                    actions.shareText("WG Client ${BuildConfig.VERSION_NAME}\n" + vm.g.log.snapshot().joinToString("\n"))
+                    actions.shareText("Green Ping Client ${BuildConfig.VERSION_NAME}\n" + vm.g.log.snapshot().joinToString("\n"))
                 })
                 Spacer(Modifier.width(8.dp))
                 GlassIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.clear), { vm.g.log.clear() })

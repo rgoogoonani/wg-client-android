@@ -156,7 +156,7 @@ func runOverNet(ctx context.Context, tn tunnelNet, req ProbeRequest) ProbeResult
 			if err != nil {
 				return err
 			}
-			r.Header.Set("User-Agent", "WGClient-Probe/1.0")
+			r.Header.Set("User-Agent", "GreenPingClient-Probe/1.0")
 			resp, err := client.Do(r)
 			if err != nil {
 				return err

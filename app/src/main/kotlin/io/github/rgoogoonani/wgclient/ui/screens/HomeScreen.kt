@@ -68,6 +68,7 @@ import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
 import io.github.rgoogoonani.wgclient.ui.components.GlassCard
+import io.github.rgoogoonani.wgclient.ui.components.LogoBadge
 import io.github.rgoogoonani.wgclient.ui.components.Metric
 import io.github.rgoogoonani.wgclient.ui.components.ScreenTitle
 import io.github.rgoogoonani.wgclient.ui.components.SwitchRow
@@ -108,7 +109,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
     var picker by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle(stringResource(R.string.app_name))
+        ScreenTitle(stringResource(R.string.app_name), leading = { LogoBadge(36.dp) })
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassSegmented(
                 options = listOf(stringResource(R.string.mode_everyday), stringResource(R.string.mode_gaming)),
@@ -145,7 +146,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
 private fun WelcomeCard(onAdd: () -> Unit) {
     val glass = LocalGlass.current
     GlassCard(padding = androidx.compose.foundation.layout.PaddingValues(24.dp)) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = Brand.Cyan, modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally))
+        LogoBadge(96.dp, Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineSmall, color = glass.text,

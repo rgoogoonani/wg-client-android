@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                 startActivity(Intent.createChooser(send, null))
             },
-            exportBackup = { createBackup.launch("wg-client-backup.json") },
+            exportBackup = { createBackup.launch("green-ping-backup.json") },
             importBackup = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
             openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
             openVpnSettings = {

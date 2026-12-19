@@ -30,7 +30,7 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
-        android:theme="@style/Theme.WGClient"
+        android:theme="@style/Theme.GreenPing"
         tools:targetApi="36">
 
         <activity
@@ -38,7 +38,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.WGClient.Starting">
+            android:theme="@style/Theme.GreenPing.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

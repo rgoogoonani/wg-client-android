@@ -1,6 +1,10 @@
 package io.github.rgoogoonani.wgclient.ui.components
 
 import androidx.compose.foundation.Canvas
+import io.github.rgoogoonani.wgclient.R
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,13 +57,33 @@ import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
 val BottomBarSpace = 112.dp
 
 @Composable
-fun ScreenTitle(text: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
+fun ScreenTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    actions: @Composable () -> Unit = {},
+) {
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(10.dp))
+        }
         Text(text, style = MaterialTheme.typography.headlineSmall, color = LocalGlass.current.text, modifier = Modifier.weight(1f))
         actions()
+    }
+}
+
+/** The neon logo on its own black, so it looks the same on dark and light glass. */
+@Composable
+fun LogoBadge(size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.logo), null, Modifier.fillMaxWidth(0.92f))
     }
 }
 

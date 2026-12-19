@@ -24,6 +24,7 @@ data class BackupFile(
     val settings: BackupSettings? = null,
 ) {
     companion object {
+        /** Kept from the app's first name, so older backups still restore. */
         const val FORMAT = "wg-client-backup"
     }
 }

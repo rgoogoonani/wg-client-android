@@ -127,7 +127,7 @@ class App : Application(), Configuration.Provider {
         Notifications.createChannels(AppLanguage.wrap(this))
         Jobs.schedule(this)
         graph.observe()
-        graph.log.add("app", "WG Client ${BuildConfig.VERSION_NAME} started")
+        graph.log.add("app", "Green Ping Client ${BuildConfig.VERSION_NAME} started")
     }
 }
 
