@@ -214,7 +214,7 @@ fun GlassSegmented(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFF7C5CFF),
+    accent: Color = io.github.rgoogoonani.wgclient.ui.theme.Brand.Green,
 ) {
     val glass = LocalGlass.current
     GlassSurface(modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), contentPadding = PaddingValues(4.dp)) {

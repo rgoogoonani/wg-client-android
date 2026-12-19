@@ -139,7 +139,7 @@ private fun LinePage(vm: MainViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             PathNode(
                 icon = if (line.onWifi) Icons.Rounded.Wifi else Icons.Rounded.SignalCellularAlt,
-                color = Brand.Cyan,
+                color = Brand.Teal,
                 title = stringResource(R.string.hop_you),
                 subtitle = stringResource(if (line.onWifi) R.string.on_wifi else R.string.on_mobile),
                 first = true,
@@ -328,13 +328,13 @@ private fun GamesPage(vm: MainViewModel) {
             if (current?.running == true) {
                 GlassButton(stringResource(R.string.stop), vm::cancelTests, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.testing_n, current.done, current.total), color = glass.textDim, style = MaterialTheme.typography.bodySmall)
-                Meter(if (current.total == 0) 0f else current.done.toFloat() / current.total, Brand.Pink)
+                Meter(if (current.total == 0) 0f else current.done.toFloat() / current.total, Brand.Lime)
             } else {
                 GlassButton(
                     stringResource(R.string.test_game),
                     onClick = { if (configs.isEmpty()) vm.say(R.string.add_configs_first) else vm.testGame(game, region) },
                     modifier = Modifier.fillMaxWidth(),
-                    accent = Brand.Pink,
+                    accent = Brand.Lime,
                 )
             }
         }
@@ -356,8 +356,8 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Brand.Violet.copy(alpha = 0.40f) else glass.surfaceTint)
-            .border(0.7.dp, if (selected) Brand.Violet else glass.stroke, RoundedCornerShape(18.dp))
+            .background(if (selected) Brand.Green.copy(alpha = 0.40f) else glass.surfaceTint)
+            .border(0.7.dp, if (selected) Brand.Green else glass.stroke, RoundedCornerShape(18.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

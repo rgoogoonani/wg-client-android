@@ -1,10 +1,6 @@
 package io.github.rgoogoonani.wgclient.ui.components
 
 import androidx.compose.foundation.Canvas
-import io.github.rgoogoonani.wgclient.R
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,30 +56,14 @@ val BottomBarSpace = 112.dp
 fun ScreenTitle(
     text: String,
     modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(10.dp))
-        }
         Text(text, style = MaterialTheme.typography.headlineSmall, color = LocalGlass.current.text, modifier = Modifier.weight(1f))
         actions()
-    }
-}
-
-/** The neon logo on its own black, so it looks the same on dark and light glass. */
-@Composable
-fun LogoBadge(size: Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(painterResource(R.drawable.logo), null, Modifier.fillMaxWidth(0.92f))
     }
 }
 
@@ -134,7 +114,7 @@ fun SwitchRow(title: String, hint: String?, checked: Boolean, onChange: (Boolean
             onCheckedChange = null,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Brand.Violet,
+                checkedTrackColor = Brand.Green,
                 checkedThumbColor = Color.White,
                 uncheckedTrackColor = glass.text.copy(alpha = 0.12f),
                 uncheckedBorderColor = glass.stroke,
@@ -257,8 +237,8 @@ fun UsageBars(
     selected: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    rxColor: Color = Brand.Cyan,
-    txColor: Color = Brand.Violet,
+    rxColor: Color = Brand.Teal,
+    txColor: Color = Brand.Green,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glass = LocalGlass.current

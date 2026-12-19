@@ -23,16 +23,16 @@ import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.core.quality.Band
 import io.github.rgoogoonani.wgclient.data.ThemeMode
 
-/** Brand palette shared with the Windows client. */
+/** Brand palette shared with the Windows client: Green Ping greens on a near-black green base. */
 object Brand {
-    val Base = Color(0xFF0B1020)
-    val Violet = Color(0xFF7C5CFF)
-    val Cyan = Color(0xFF22D3EE)
-    val Pink = Color(0xFFF472B6)
+    val Base = Color(0xFF06120C)
+    val Green = Color(0xFF22C55E)
+    val Teal = Color(0xFF2DD4BF)
+    val Lime = Color(0xFFA3E635)
     val Connected = Color(0xFF34D399)
     val Connecting = Color(0xFFFBBF24)
     val Error = Color(0xFFF87171)
-    val Idle = Color(0xFF94A3B8)
+    val Idle = Color(0xFF8FA89A)
 
     fun band(b: Band): Color = Color(b.argb)
 }
@@ -92,25 +92,25 @@ fun WgTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         base = Brand.Base,
         surfaceTint = Color.White.copy(alpha = 0.07f),
         stroke = Color.White.copy(alpha = 0.18f),
-        text = Color(0xFFF5F7FF),
-        textDim = Color(0xFFF5F7FF).copy(alpha = 0.62f),
-        aurora = listOf(Brand.Violet, Brand.Cyan, Brand.Pink),
+        text = Color(0xFFF2FBF5),
+        textDim = Color(0xFFF2FBF5).copy(alpha = 0.62f),
+        aurora = listOf(Brand.Green, Brand.Teal, Brand.Lime),
     ) else GlassColors(
         dark = false,
-        base = Color(0xFFEEF1FA),
+        base = Color(0xFFEEF7F1),
         surfaceTint = Color.White.copy(alpha = 0.45f),
         stroke = Color.White.copy(alpha = 0.85f),
-        text = Color(0xFF0F172A),
-        textDim = Color(0xFF0F172A).copy(alpha = 0.6f),
-        aurora = listOf(Brand.Violet.copy(alpha = 0.55f), Brand.Cyan.copy(alpha = 0.5f), Brand.Pink.copy(alpha = 0.45f)),
+        text = Color(0xFF0B1F14),
+        textDim = Color(0xFF0B1F14).copy(alpha = 0.6f),
+        aurora = listOf(Brand.Green.copy(alpha = 0.50f), Brand.Teal.copy(alpha = 0.45f), Brand.Lime.copy(alpha = 0.45f)),
     )
     val scheme = if (dark) darkColorScheme(
-        primary = Brand.Violet, secondary = Brand.Cyan, tertiary = Brand.Pink, background = Brand.Base,
-        surface = Color(0xFF151B33), onSurface = glass.text, onBackground = glass.text, error = Brand.Error,
-        surfaceContainerHigh = Color(0xFF1B2240), surfaceContainer = Color(0xFF151B33),
+        primary = Brand.Green, secondary = Brand.Teal, tertiary = Brand.Lime, background = Brand.Base,
+        surface = Color(0xFF0E1F16), onSurface = glass.text, onBackground = glass.text, error = Brand.Error,
+        surfaceContainerHigh = Color(0xFF13291D), surfaceContainer = Color(0xFF0E1F16),
     ) else lightColorScheme(
-        primary = Brand.Violet, secondary = Color(0xFF0891B2), tertiary = Color(0xFFDB2777), background = glass.base,
-        surface = Color(0xFFF8FAFF), onSurface = glass.text, onBackground = glass.text, error = Color(0xFFDC2626),
+        primary = Color(0xFF16A34A), secondary = Color(0xFF0F766E), tertiary = Color(0xFF4D7C0F), background = glass.base,
+        surface = Color(0xFFF7FCF8), onSurface = glass.text, onBackground = glass.text, error = Color(0xFFDC2626),
     )
     CompositionLocalProvider(LocalGlass provides glass) {
         MaterialTheme(colorScheme = scheme, typography = typography(LocalLayoutDirection.current == LayoutDirection.Rtl), content = content)

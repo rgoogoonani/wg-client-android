@@ -124,8 +124,8 @@ fun UsageScreen(vm: MainViewModel) {
                 Text(bytesText(rx + tx), color = glass.text, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    LegendMetric(stringResource(R.string.download), bytesText(rx), Brand.Cyan, Modifier.weight(1f))
-                    LegendMetric(stringResource(R.string.upload), bytesText(tx), Brand.Violet, Modifier.weight(1f))
+                    LegendMetric(stringResource(R.string.download), bytesText(rx), Brand.Teal, Modifier.weight(1f))
+                    LegendMetric(stringResource(R.string.upload), bytesText(tx), Brand.Green, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
                 if (bars.all { it.rx + it.tx == 0L }) {
@@ -167,7 +167,7 @@ fun UsageScreen(vm: MainViewModel) {
                                     color = glass.textDim, style = MaterialTheme.typography.labelSmall,
                                 )
                             } else {
-                                Meter(used.toFloat() / total, Brand.Cyan)
+                                Meter(used.toFloat() / total, Brand.Teal)
                             }
                         }
                     }
@@ -216,8 +216,8 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Brand.Violet.copy(alpha = 0.40f) else glass.surfaceTint)
-            .border(0.7.dp, if (selected) Brand.Violet else glass.stroke, RoundedCornerShape(18.dp))
+            .background(if (selected) Brand.Green.copy(alpha = 0.40f) else glass.surfaceTint)
+            .border(0.7.dp, if (selected) Brand.Green else glass.stroke, RoundedCornerShape(18.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

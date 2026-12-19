@@ -68,7 +68,6 @@ import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
 import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
 import io.github.rgoogoonani.wgclient.ui.components.GlassCard
-import io.github.rgoogoonani.wgclient.ui.components.LogoBadge
 import io.github.rgoogoonani.wgclient.ui.components.Metric
 import io.github.rgoogoonani.wgclient.ui.components.ScreenTitle
 import io.github.rgoogoonani.wgclient.ui.components.SwitchRow
@@ -109,7 +108,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
     var picker by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle(stringResource(R.string.app_name), leading = { LogoBadge(36.dp) })
+        ScreenTitle(stringResource(R.string.app_name))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassSegmented(
                 options = listOf(stringResource(R.string.mode_everyday), stringResource(R.string.mode_gaming)),
@@ -146,7 +145,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
 private fun WelcomeCard(onAdd: () -> Unit) {
     val glass = LocalGlass.current
     GlassCard(padding = androidx.compose.foundation.layout.PaddingValues(24.dp)) {
-        LogoBadge(96.dp, Modifier.align(Alignment.CenterHorizontally))
+        Icon(Icons.Rounded.AutoAwesome, null, tint = Brand.Teal, modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineSmall, color = glass.text,
@@ -155,7 +154,7 @@ private fun WelcomeCard(onAdd: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.welcome_text), color = glass.textDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(20.dp))
-        GlassButton(stringResource(R.string.add_config), onAdd, Modifier.fillMaxWidth(), accent = Brand.Violet)
+        GlassButton(stringResource(R.string.add_config), onAdd, Modifier.fillMaxWidth(), accent = Brand.Green)
     }
 }
 
@@ -314,7 +313,7 @@ private fun ConfigPicker(vm: MainViewModel, s: AppSettings, configs: List<VpnCon
                     title = stringResource(R.string.smart_connect),
                     subtitle = stringResource(R.string.smart_connect_hint),
                     selected = s.smartConnect,
-                    icon = { Icon(Icons.Rounded.AutoAwesome, null, tint = Brand.Cyan) },
+                    icon = { Icon(Icons.Rounded.AutoAwesome, null, tint = Brand.Teal) },
                 ) {
                     vm.updateSettings { it.copy(smartConnect = true) }
                     onDismiss()
@@ -350,7 +349,7 @@ fun PickerRow(
     val glass = LocalGlass.current
     GlassTile(
         Modifier.fillMaxWidth(),
-        tint = if (selected) Brand.Violet.copy(alpha = 0.30f) else null,
+        tint = if (selected) Brand.Green.copy(alpha = 0.30f) else null,
         onClick = onClick,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
@@ -398,7 +397,7 @@ private fun GameCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
         )
         // Where the ping test measures.
         GameCardRow(
-            icon = { Icon(Icons.Rounded.Public, null, tint = Brand.Cyan) },
+            icon = { Icon(Icons.Rounded.Public, null, tint = Brand.Teal) },
             label = stringResource(R.string.game_server_test),
             value = game?.name?.pick(lang)?.let { n -> region?.name?.pick(lang)?.let { "$n · $it" } ?: n } ?: "—",
             onClick = { nav.setQualityPage(1); nav.goTab(Tab.QUALITY) },
@@ -415,7 +414,7 @@ private fun GameCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            accent = Brand.Pink,
+            accent = Brand.Lime,
         )
         Spacer(Modifier.height(4.dp))
         SwitchRow(stringResource(R.string.with_discord), null, s.gamingDiscord, { v -> vm.updateSettings { it.copy(gamingDiscord = v) } })
@@ -451,7 +450,7 @@ private fun GameAppIcons(vm: MainViewModel, picked: List<String>) {
         value = picked.take(3).mapNotNull { vm.g.apps.iconBitmap(it, 96)?.asImageBitmap() }
     }
     if (icons.isEmpty()) {
-        Icon(Icons.Rounded.SportsEsports, null, tint = Brand.Pink)
+        Icon(Icons.Rounded.SportsEsports, null, tint = Brand.Lime)
         return
     }
     Box {

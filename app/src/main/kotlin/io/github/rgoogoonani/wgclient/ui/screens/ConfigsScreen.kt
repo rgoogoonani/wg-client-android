@@ -118,7 +118,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.welcome_text), color = glass.textDim)
                     Spacer(Modifier.height(16.dp))
-                    GlassButton(stringResource(R.string.add_config), nav.showImport, Modifier.fillMaxWidth(), accent = Brand.Violet)
+                    GlassButton(stringResource(R.string.add_config), nav.showImport, Modifier.fillMaxWidth(), accent = Brand.Green)
                 }
             }
         } else {
@@ -127,7 +127,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
                     val t = testing
                     if (t == null) {
                         GlassButton(
-                            stringResource(R.string.test_all), vm::testAll, Modifier.weight(1f), accent = Brand.Cyan,
+                            stringResource(R.string.test_all), vm::testAll, Modifier.weight(1f), accent = Brand.Teal,
                             leading = { Icon(Icons.Rounded.Speed, null, tint = glass.text) },
                         )
                     } else {
@@ -135,7 +135,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
                     }
                     GlassButton(
                         stringResource(R.string.sort_best), { sortBest = !sortBest }, Modifier.weight(1f),
-                        accent = if (sortBest) Brand.Violet else null,
+                        accent = if (sortBest) Brand.Green else null,
                     )
                 }
             }
@@ -144,7 +144,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                         Text(stringResource(R.string.testing_n, t.done, t.total), color = glass.textDim, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
-                        Meter(if (t.total == 0) 0f else t.done.toFloat() / t.total, Brand.Cyan)
+                        Meter(if (t.total == 0) 0f else t.done.toFloat() / t.total, Brand.Teal)
                     }
                 }
             }
@@ -171,7 +171,7 @@ fun ConfigsScreen(vm: MainViewModel, nav: Nav) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.RssFeed, null, tint = Brand.Cyan)
+                        Icon(Icons.Rounded.RssFeed, null, tint = Brand.Teal)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(sub.name, color = glass.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

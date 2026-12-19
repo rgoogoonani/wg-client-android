@@ -168,7 +168,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(26.dp))
-                        .then(if (on) Modifier.background(Brand.Violet.copy(alpha = 0.22f)) else Modifier)
+                        .then(if (on) Modifier.background(Brand.Green.copy(alpha = 0.22f)) else Modifier)
                         .clickable(role = Role.Tab) { onSelect(t) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -211,7 +211,7 @@ private fun Toasts(vm: MainViewModel, modifier: Modifier = Modifier) {
         GlassSurface(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            tint = Brand.Violet.copy(alpha = 0.30f),
+            tint = Brand.Green.copy(alpha = 0.30f),
             onClick = { message = null },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 14.dp),
         ) {

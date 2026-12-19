@@ -28,13 +28,7 @@ import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.graph
 import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
-import androidx.glance.layout.width
-import androidx.glance.layout.size
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.Row
-import androidx.glance.layout.ContentScale
-import androidx.glance.ImageProvider
-import androidx.glance.Image
 
 /** Home screen widget: status and one-tap connect. */
 class StatusWidget : GlanceAppWidget() {
@@ -44,20 +38,15 @@ class StatusWidget : GlanceAppWidget() {
         val (title, color) = when (s) {
             is VpnStatus.Connected -> context.getString(R.string.status_connected) to Color(0xFF34D399)
             is VpnStatus.Connecting, is VpnStatus.Reconnecting -> context.getString(R.string.status_connecting) to Color(0xFFFBBF24)
-            else -> context.getString(R.string.status_off) to Color(0xFF94A3B8)
+            else -> context.getString(R.string.status_off) to Color(0xFF8FA89A)
         }
         val sub = s.activeConfig?.name ?: context.getString(R.string.widget_tap)
         provideContent {
             Row(
-                modifier = GlanceModifier.fillMaxSize().background(Color(0xE6000000)).cornerRadius(24.dp).padding(12.dp)
+                modifier = GlanceModifier.fillMaxSize().background(Color(0xE606120C)).cornerRadius(24.dp).padding(12.dp)
                     .clickable(actionRunCallback<ToggleAction>()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(
-                    ImageProvider(R.drawable.logo), contentDescription = null,
-                    modifier = GlanceModifier.size(44.dp), contentScale = ContentScale.Fit,
-                )
-                Spacer(GlanceModifier.width(8.dp))
                 Column(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, style = TextStyle(color = ColorProvider(color), fontSize = 16.sp, fontWeight = FontWeight.Bold))
                     Text(sub, style = TextStyle(color = ColorProvider(Color(0xCCFFFFFF)), fontSize = 12.sp), maxLines = 1)

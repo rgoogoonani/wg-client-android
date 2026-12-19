@@ -67,14 +67,14 @@ fun ImportSheet(vm: MainViewModel, nav: Nav, onDismiss: () -> Unit) {
                 stringResource(R.string.import_title), style = MaterialTheme.typography.titleLarge, color = LocalGlass.current.text,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            ImportOption(Icons.Rounded.FolderZip, R.string.import_file, R.string.import_file_hint, Brand.Violet) {
+            ImportOption(Icons.Rounded.FolderZip, R.string.import_file, R.string.import_file_hint, Brand.Green) {
                 actions.pickFiles(); onDismiss()
             }
-            ImportOption(Icons.Rounded.QrCodeScanner, R.string.import_qr, R.string.import_qr_hint, Brand.Cyan) {
+            ImportOption(Icons.Rounded.QrCodeScanner, R.string.import_qr, R.string.import_qr_hint, Brand.Teal) {
                 actions.requestCamera { nav.open(Sub.SCAN) }
                 onDismiss()
             }
-            ImportOption(Icons.Rounded.ContentPaste, R.string.import_clipboard, R.string.import_clipboard_hint, Brand.Pink) {
+            ImportOption(Icons.Rounded.ContentPaste, R.string.import_clipboard, R.string.import_clipboard_hint, Brand.Lime) {
                 val text = actions.pasteClipboard()
                 if (text == null) vm.say(R.string.clipboard_empty) else vm.importText(text, "clipboard")
                 onDismiss()

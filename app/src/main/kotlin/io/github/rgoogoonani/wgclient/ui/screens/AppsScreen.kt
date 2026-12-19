@@ -114,8 +114,8 @@ fun AppsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (on) Brand.Violet.copy(alpha = 0.40f) else glass.surfaceTint)
-                                .border(0.7.dp, if (on) Brand.Violet else glass.stroke, RoundedCornerShape(18.dp))
+                                .background(if (on) Brand.Green.copy(alpha = 0.40f) else glass.surfaceTint)
+                                .border(0.7.dp, if (on) Brand.Green else glass.stroke, RoundedCornerShape(18.dp))
                                 .clickable(role = Role.Checkbox) { togglePreset(p.id) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
@@ -158,7 +158,7 @@ internal fun AppRow(vm: MainViewModel, app: AppCatalog.App, checked: Boolean, su
     }
     GlassTile(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
-        tint = if (checked) Brand.Violet.copy(alpha = 0.18f) else null,
+        tint = if (checked) Brand.Green.copy(alpha = 0.18f) else null,
         onClick = onToggle,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
@@ -173,7 +173,7 @@ internal fun AppRow(vm: MainViewModel, app: AppCatalog.App, checked: Boolean, su
             }
             Checkbox(
                 checked = checked, onCheckedChange = { onToggle() },
-                colors = CheckboxDefaults.colors(checkedColor = Brand.Violet, uncheckedColor = glass.textDim),
+                colors = CheckboxDefaults.colors(checkedColor = Brand.Green, uncheckedColor = glass.textDim),
             )
         }
     }
