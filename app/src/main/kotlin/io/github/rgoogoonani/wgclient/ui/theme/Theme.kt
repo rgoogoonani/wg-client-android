@@ -46,6 +46,9 @@ data class GlassColors(
     val text: Color,
     val textDim: Color,
     val aurora: List<Color>,
+    /** Usage chart download / upload: green and sky blue stay apart for color-blind eyes (same as Windows). */
+    val rx: Color = Color(0xFF16A34A),
+    val tx: Color = Color(0xFF0EA5E9),
 )
 
 val LocalGlass = staticCompositionLocalOf {
@@ -103,6 +106,8 @@ fun WgTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         text = Color(0xFF0B1F14),
         textDim = Color(0xFF0B1F14).copy(alpha = 0.6f),
         aurora = listOf(Brand.Green.copy(alpha = 0.50f), Brand.Teal.copy(alpha = 0.45f), Brand.Lime.copy(alpha = 0.45f)),
+        rx = Color(0xFF15803D),
+        tx = Color(0xFF0369A1),
     )
     val scheme = if (dark) darkColorScheme(
         primary = Brand.Green, secondary = Brand.Teal, tertiary = Brand.Lime, background = Brand.Base,

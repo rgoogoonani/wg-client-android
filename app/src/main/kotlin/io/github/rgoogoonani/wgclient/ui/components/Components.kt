@@ -237,8 +237,8 @@ fun UsageBars(
     selected: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    rxColor: Color = Brand.Teal,
-    txColor: Color = Brand.Green,
+    rxColor: Color = LocalGlass.current.rx,
+    txColor: Color = LocalGlass.current.tx,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glass = LocalGlass.current

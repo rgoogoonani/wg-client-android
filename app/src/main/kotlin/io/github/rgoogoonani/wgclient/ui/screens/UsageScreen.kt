@@ -124,8 +124,8 @@ fun UsageScreen(vm: MainViewModel) {
                 Text(bytesText(rx + tx), color = glass.text, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    LegendMetric(stringResource(R.string.download), bytesText(rx), Brand.Teal, Modifier.weight(1f))
-                    LegendMetric(stringResource(R.string.upload), bytesText(tx), Brand.Green, Modifier.weight(1f))
+                    LegendMetric(stringResource(R.string.download), bytesText(rx), glass.rx, Modifier.weight(1f))
+                    LegendMetric(stringResource(R.string.upload), bytesText(tx), glass.tx, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
                 if (bars.all { it.rx + it.tx == 0L }) {
