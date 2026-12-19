@@ -10,7 +10,9 @@ import (
 	"net/netip"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/icmp"
@@ -25,6 +27,9 @@ type Target struct {
 	Host     string `json:"host"`
 	TCPPorts []int  `json:"tcpPorts,omitempty"`
 	ICMP     bool   `json:"icmp"`
+	// UDPEcho is the port of a UDP beacon that answers any datagram
+	// (e.g. Amazon GameLift ping beacons on 7770). 0 = none.
+	UDPEcho int `json:"udpEcho,omitempty"`
 }
 
 // Stats summarises round-trip times in milliseconds.
@@ -46,15 +51,20 @@ type TargetResult struct {
 	ICMP    *Stats `json:"icmp,omitempty"`
 	TCP     *Stats `json:"tcp,omitempty"`
 	TCPPort int    `json:"tcpPort,omitempty"`
+	// TCPRefused is set when the TCP numbers come from RST replies
+	// (closed port): still one network round trip, but less telling.
+	TCPRefused bool   `json:"tcpRefused,omitempty"`
+	UDP        *Stats `json:"udp,omitempty"`
 	// ScoreMs is the number used for ranking; -1 when unreachable.
 	ScoreMs float64 `json:"scoreMs"`
-	Method  string  `json:"method,omitempty"` // icmp | tcp
+	Method  string  `json:"method,omitempty"` // udp | icmp | tcp
 	Error   string  `json:"error,omitempty"`
 }
 
 // MeasureOptions controls how many samples are taken.
 type MeasureOptions struct {
 	ICMPCount int `json:"icmpCount"`
+	UDPCount  int `json:"udpCount"`
 	TCPCount  int `json:"tcpCount"`
 	TimeoutMs int `json:"timeoutMs"` // per sample
 }
@@ -62,6 +72,9 @@ type MeasureOptions struct {
 func (o *MeasureOptions) defaults() {
 	if o.ICMPCount <= 0 {
 		o.ICMPCount = 5
+	}
+	if o.UDPCount <= 0 {
+		o.UDPCount = 5
 	}
 	if o.TCPCount <= 0 {
 		o.TCPCount = 3
@@ -75,6 +88,7 @@ func (o *MeasureOptions) defaults() {
 type network interface {
 	lookup(ctx context.Context, host string) ([]netip.Addr, error)
 	dialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
+	dialUDP(addr netip.AddrPort) (net.Conn, error)
 	ping(ctx context.Context, addr netip.Addr, seq int, timeout time.Duration) (time.Duration, error)
 }
 
@@ -106,18 +120,29 @@ func (t tunnelNet) dialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, 
 	return t.tnet.DialContextTCPAddrPort(ctx, addr)
 }
 
-func (t tunnelNet) ping(ctx context.Context, addr netip.Addr, seq int, timeout time.Duration) (time.Duration, error) {
-	// gVisor needs the concrete interface address of the same family as
-	// the source; an unspecified source never receives the reply.
-	var local netip.Addr
+// localFor returns the tunnel address of the same family as addr. gVisor
+// needs a concrete source; an unspecified one never receives the reply.
+func (t tunnelNet) localFor(addr netip.Addr) (netip.Addr, error) {
 	for _, a := range t.local {
 		if a.Is4() == addr.Is4() {
-			local = a
-			break
+			return a, nil
 		}
 	}
-	if !local.IsValid() {
-		return 0, errors.New("no local address for this address family")
+	return netip.Addr{}, errors.New("no local address for this address family")
+}
+
+func (t tunnelNet) dialUDP(addr netip.AddrPort) (net.Conn, error) {
+	local, err := t.localFor(addr.Addr())
+	if err != nil {
+		return nil, err
+	}
+	return t.tnet.DialUDPAddrPort(netip.AddrPortFrom(local, 0), addr)
+}
+
+func (t tunnelNet) ping(ctx context.Context, addr netip.Addr, seq int, timeout time.Duration) (time.Duration, error) {
+	local, err := t.localFor(addr)
+	if err != nil {
+		return 0, err
 	}
 	pc, err := t.tnet.DialPingAddr(local, addr)
 	if err != nil {
@@ -141,6 +166,10 @@ func (systemNet) lookup(ctx context.Context, host string) ([]netip.Addr, error) 
 func (systemNet) dialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
 	var d net.Dialer
 	return d.DialContext(ctx, "tcp", addr.String())
+}
+
+func (systemNet) dialUDP(addr netip.AddrPort) (net.Conn, error) {
+	return net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(addr))
 }
 
 func (systemNet) ping(ctx context.Context, addr netip.Addr, seq int, timeout time.Duration) (time.Duration, error) {
@@ -185,7 +214,7 @@ func echo(pc pingConn, addr netip.Addr, seq int, timeout time.Duration) (time.Du
 	}
 	var dst net.Addr
 	switch pc.(type) {
-	case *icmpPacketConn:
+	case *icmpPacketConn, *udpPingConn:
 		dst = &net.UDPAddr{IP: addr.AsSlice()}
 	default:
 		dst = pingAddr(addr)
@@ -216,6 +245,35 @@ func echo(pc pingConn, addr netip.Addr, seq int, timeout time.Duration) (time.Du
 }
 
 func pingAddr(a netip.Addr) net.Addr { return &net.IPAddr{IP: a.AsSlice()} }
+
+// udpEcho sends one datagram on c and waits for any reply carrying the same
+// nonce, or (for beacons that answer with their own payload) any reply.
+func udpEcho(c net.Conn, seq int, timeout time.Duration) (time.Duration, error) {
+	payload := []byte(fmt.Sprintf("wgclient-ping-%d-%d", seq, rand.Uint32()))
+	deadline := time.Now().Add(timeout)
+	c.SetReadDeadline(deadline)
+	start := time.Now()
+	if _, err := c.Write(payload); err != nil {
+		return 0, err
+	}
+	buf := make([]byte, 1500)
+	for {
+		n, err := c.Read(buf)
+		if err != nil {
+			return 0, err
+		}
+		// A reflected nonce from an older sample is stale: keep reading.
+		if n > 0 && (bytes.Equal(buf[:n], payload) || !bytes.HasPrefix(buf[:n], []byte("wgclient-ping-"))) {
+			return time.Since(start), nil
+		}
+	}
+}
+
+// isRefused reports a TCP RST answer (closed port), on system sockets and
+// on gVisor alike.
+func isRefused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(strings.ToLower(err.Error()), "refused")
+}
 
 // ---- measurement
 
@@ -269,17 +327,18 @@ func measureTarget(ctx context.Context, nw network, t Target, o MeasureOptions) 
 		return res
 	}
 	// Prefer IPv4: most game servers and mobile networks are v4.
-	addr := addrs[0]
-	for _, a := range addrs {
-		if a.Is4() {
-			addr = a
-			break
-		}
-	}
+	addr := preferV4(addrs)
 	res.Address = addr.String()
 	timeout := time.Duration(o.TimeoutMs) * time.Millisecond
 
 	var wg sync.WaitGroup
+	if t.UDPEcho > 0 && t.UDPEcho < 65536 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res.UDP = measureUDP(ctx, nw, netip.AddrPortFrom(addr, uint16(t.UDPEcho)), o.UDPCount, timeout)
+		}()
+	}
 	if t.ICMP {
 		wg.Add(1)
 		go func() {
@@ -300,44 +359,108 @@ func measureTarget(ctx context.Context, nw network, t Target, o MeasureOptions) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			var best *Stats
-			bestPort := 0
-			for _, port := range t.TCPPorts {
-				var samples []time.Duration
-				for i := 0; i < o.TCPCount && ctx.Err() == nil; i++ {
-					cctx, cancel := context.WithTimeout(ctx, timeout)
-					start := time.Now()
-					c, err := nw.dialTCP(cctx, netip.AddrPortFrom(addr, uint16(port)))
-					cancel()
-					if err == nil {
-						samples = append(samples, time.Since(start))
-						c.Close()
-					}
-				}
-				st := summarize(samples, o.TCPCount)
-				if best == nil || (st.Received > 0 && (best.Received == 0 || st.MedianMs < best.MedianMs)) {
-					best, bestPort = st, port
-				}
-				if st.Received == o.TCPCount {
-					break // first fully working port is enough
-				}
-			}
-			res.TCP, res.TCPPort = best, bestPort
+			res.TCP, res.TCPPort, res.TCPRefused = measureTCP(ctx, nw, addr, t.TCPPorts, o.TCPCount, timeout)
 		}()
 	}
 	wg.Wait()
-
-	switch {
-	case res.ICMP != nil && res.ICMP.Received*5 >= res.ICMP.Sent*3:
-		res.ScoreMs, res.Method = res.ICMP.MedianMs, "icmp"
-	case res.TCP != nil && res.TCP.Received > 0:
-		res.ScoreMs, res.Method = res.TCP.MedianMs, "tcp"
-	case res.ICMP != nil && res.ICMP.Received > 0:
-		res.ScoreMs, res.Method = res.ICMP.MedianMs, "icmp"
-	default:
+	res.ScoreMs, res.Method = pickScore(res)
+	if res.Method == "" {
 		res.Error = "unreachable"
 	}
 	return res
+}
+
+// mostly reports whether at least 3 of 5 samples came back.
+func mostly(s *Stats) bool { return s != nil && s.Received > 0 && s.Received*5 >= s.Sent*3 }
+
+// pickScore applies the ranking rule shared with the Windows client:
+// UDP beacon, then ICMP (each when >= 60% of samples returned), then TCP,
+// then whatever partial UDP/ICMP answers exist.
+func pickScore(r TargetResult) (float64, string) {
+	switch {
+	case mostly(r.UDP):
+		return r.UDP.MedianMs, "udp"
+	case mostly(r.ICMP):
+		return r.ICMP.MedianMs, "icmp"
+	case r.TCP != nil && r.TCP.Received > 0:
+		return r.TCP.MedianMs, "tcp"
+	case r.UDP != nil && r.UDP.Received > 0:
+		return r.UDP.MedianMs, "udp"
+	case r.ICMP != nil && r.ICMP.Received > 0:
+		return r.ICMP.MedianMs, "icmp"
+	}
+	return -1, ""
+}
+
+func measureUDP(ctx context.Context, nw network, ap netip.AddrPort, count int, timeout time.Duration) *Stats {
+	c, err := nw.dialUDP(ap)
+	if err != nil {
+		return summarize(nil, count)
+	}
+	defer c.Close()
+	var samples []time.Duration
+	for i := 0; i < count && ctx.Err() == nil; i++ {
+		if rtt, err := udpEcho(c, i+1, timeout); err == nil {
+			samples = append(samples, rtt)
+		}
+		if i < count-1 {
+			// GameLift beacons allow 3 requests/s per source port.
+			sleepCtx(ctx, 350*time.Millisecond)
+		}
+	}
+	return summarize(samples, count)
+}
+
+// measureTCP times TCP handshakes on each port in turn. A port that accepts
+// connections beats one that only answers with RST; the first port that
+// accepts every attempt ends the search.
+func measureTCP(ctx context.Context, nw network, addr netip.Addr, ports []int, count int, timeout time.Duration) (*Stats, int, bool) {
+	var best *Stats
+	bestPort, bestRefused := 0, false
+	better := func(st *Stats, refused bool) bool {
+		switch {
+		case best == nil:
+			return true
+		case st.Received == 0:
+			return false
+		case best.Received == 0:
+			return true
+		case refused != bestRefused:
+			return !refused
+		}
+		return st.MedianMs < best.MedianMs
+	}
+	for _, port := range ports {
+		if port <= 0 || port > 65535 {
+			continue
+		}
+		var samples []time.Duration
+		accepted := 0
+		for i := 0; i < count && ctx.Err() == nil; i++ {
+			cctx, cancel := context.WithTimeout(ctx, timeout)
+			start := time.Now()
+			c, err := nw.dialTCP(cctx, netip.AddrPortFrom(addr, uint16(port)))
+			rtt := time.Since(start)
+			cancel()
+			switch {
+			case err == nil:
+				samples = append(samples, rtt)
+				accepted++
+				c.Close()
+			case isRefused(err):
+				samples = append(samples, rtt)
+			}
+		}
+		st := summarize(samples, count)
+		refused := len(samples) > 0 && accepted == 0
+		if better(st, refused) {
+			best, bestPort, bestRefused = st, port, refused
+		}
+		if accepted == count {
+			break
+		}
+	}
+	return best, bestPort, bestRefused
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {
@@ -366,11 +489,17 @@ func measureAll(ctx context.Context, nw network, targets []Target, o MeasureOpti
 
 // MeasureSystem measures targets with normal sockets: through the active
 // VPN when one is up (the app itself is routed through it), else directly.
-func MeasureSystem(targets []Target, o MeasureOptions) []TargetResult {
+// With bypassVPN every socket is protected, measuring the user's own line.
+func MeasureSystem(targets []Target, o MeasureOptions, bypassVPN ...bool) []TargetResult {
 	o.defaults()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(o.TimeoutMs*(o.ICMPCount+o.TCPCount*2)+5000)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), measureBudget(o))
 	defer cancel()
-	return measureAll(ctx, systemNet{}, targets, o)
+	return measureAll(ctx, netFor(len(bypassVPN) > 0 && bypassVPN[0]), targets, o)
+}
+
+// measureBudget is the upper bound for one measurement round of all targets.
+func measureBudget(o MeasureOptions) time.Duration {
+	return time.Duration(o.TimeoutMs*(o.ICMPCount+o.UDPCount+o.TCPCount*2)+5000) * time.Millisecond
 }
 
 // String helps debugging.

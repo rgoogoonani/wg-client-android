@@ -74,6 +74,22 @@ func startServer(t *testing.T, awg string, server, client keyPair) (port int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// UDP beacon like Amazon GameLift's: answers every datagram.
+	uc, err := tnet.ListenUDP(&net.UDPAddr{IP: net.IPv4(10, 9, 0, 1), Port: 7770})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { uc.Close() })
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, from, err := uc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			uc.WriteTo(buf[:n], from)
+		}
+	}()
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/generate_204" {
 			w.WriteHeader(http.StatusNoContent)
@@ -303,24 +319,32 @@ func TestProbeMeasuresTargets(t *testing.T) {
 		Targets: []Target{
 			{Host: "10.9.0.1", TCPPorts: []int{81, 80}, ICMP: true},
 			{Host: "10.9.0.1", TCPPorts: []int{80}, ICMP: false},
-			{Host: "10.9.0.77", TCPPorts: []int{80}, ICMP: true},
+			{Host: "10.9.0.77", TCPPorts: []int{80}, ICMP: true, UDPEcho: 7770},
+			{Host: "10.9.0.1", UDPEcho: 7770, ICMP: true},
+			{Host: "10.9.0.1", TCPPorts: []int{81}},
 		},
-		Options: MeasureOptions{ICMPCount: 5, TCPCount: 3, TimeoutMs: 700},
+		Options: MeasureOptions{ICMPCount: 5, UDPCount: 4, TCPCount: 3, TimeoutMs: 700},
 	})
-	if !res.OK || len(res.Targets) != 3 {
+	if !res.OK || len(res.Targets) != 5 {
 		t.Fatalf("probe: %+v", res)
 	}
 	a, b, c := res.Targets[0], res.Targets[1], res.Targets[2]
+	if d := res.Targets[3]; d.Method != "udp" || d.UDP == nil || d.UDP.Received < 3 || d.ScoreMs < 0 {
+		t.Fatalf("udp beacon target: %+v udp=%+v", d, d.UDP)
+	}
+	if e := res.Targets[4]; e.Method != "tcp" || !e.TCPRefused || e.ScoreMs < 0 {
+		t.Fatalf("closed port must still give an RST round trip: %+v tcp=%+v", e, e.TCP)
+	}
 	if a.ICMP == nil || a.ICMP.Received < 3 || a.Method != "icmp" || a.ScoreMs < 0 {
 		t.Fatalf("icmp target: %+v icmp=%+v", a, a.ICMP)
 	}
-	if a.TCP == nil || a.TCPPort != 80 || a.TCP.Received != 3 {
+	if a.TCP == nil || a.TCPPort != 80 || a.TCP.Received != 3 || a.TCPRefused {
 		t.Fatalf("tcp fallback port: %+v tcp=%+v", a, a.TCP)
 	}
 	if b.Method != "tcp" || b.ScoreMs < 0 {
 		t.Fatalf("tcp-only target: %+v", b)
 	}
-	if c.ScoreMs != -1 || c.Error == "" {
+	if c.ScoreMs != -1 || c.Error == "" || c.UDP == nil || c.UDP.Received != 0 {
 		t.Fatalf("unreachable target should fail: %+v", c)
 	}
 	if res.DelayMs != -1 {
@@ -386,6 +410,32 @@ func TestMeasureSystemLocalTCP(t *testing.T) {
 	t.Logf("system measure: %s icmp=%+v", r, r.ICMP)
 }
 
+func TestMeasureSystemUDPEcho(t *testing.T) {
+	uc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uc.Close()
+	go func() {
+		buf := make([]byte, 1500)
+		for i := 0; ; i++ {
+			n, from, err := uc.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			if i == 1 {
+				continue // drop one: loss must show up
+			}
+			uc.WriteToUDP([]byte("pong-"+string(buf[:n])), from) // beacon with its own payload
+		}
+	}()
+	port := uc.LocalAddr().(*net.UDPAddr).Port
+	r := MeasureSystem([]Target{{Host: "127.0.0.1", UDPEcho: port}}, MeasureOptions{UDPCount: 5, TimeoutMs: 400})[0]
+	if r.Method != "udp" || r.UDP == nil || r.UDP.Received != 4 || r.UDP.LossPct != 20 {
+		t.Fatalf("udp: %+v udp=%+v", r, r.UDP)
+	}
+}
+
 func TestProtectCalledForEverySocket(t *testing.T) {
 	var mu sync.Mutex
 	var got []int
@@ -415,5 +465,75 @@ func TestProtectCalledForEverySocket(t *testing.T) {
 	defer mu.Unlock()
 	if len(got) <= first {
 		t.Fatal("protect not called again after rebind")
+	}
+}
+
+func TestSampleMethodsAndBypassProtect(t *testing.T) {
+	var mu sync.Mutex
+	protected := 0
+	Protect = func(fd int) bool { mu.Lock(); protected++; mu.Unlock(); return true }
+	defer func() { Protect = nil }()
+
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	open := ln.Addr().(*net.TCPAddr).Port
+	uc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uc.Close()
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, from, err := uc.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			uc.WriteToUDP(buf[:n], from)
+		}
+	}()
+	// A port with nobody listening: closed after the listener goes away.
+	tmp, _ := net.Listen("tcp4", "127.0.0.1:0")
+	closed := tmp.Addr().(*net.TCPAddr).Port
+	tmp.Close()
+	ln2 := ln
+	defer ln2.Close()
+
+	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "tcp", Port: open, BypassVPN: true, TimeoutMs: 500}); r.RttMs < 0 || r.Refused {
+		t.Fatalf("tcp open: %+v", r)
+	}
+	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "tcp", Port: closed, BypassVPN: true, TimeoutMs: 500}); r.RttMs < 0 || !r.Refused {
+		t.Fatalf("tcp closed must give an RST sample: %+v", r)
+	}
+	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "udp", Port: uc.LocalAddr().(*net.UDPAddr).Port, BypassVPN: true, TimeoutMs: 500, Seq: 7}); r.RttMs < 0 {
+		t.Fatalf("udp: %+v", r)
+	}
+	// ICMP ping sockets may be disabled (net.ipv4.ping_group_range); the
+	// socket must still be protected before any packet is sent.
+	r := Sample(SampleRequest{Host: "127.0.0.1", Method: "icmp", BypassVPN: true, TimeoutMs: 500, Seq: 1})
+	t.Logf("icmp sample: %+v", r)
+	mu.Lock()
+	got := protected
+	mu.Unlock()
+	if got < 3 {
+		t.Fatalf("expected every bypass socket protected, got %d", got)
+	}
+	Protect = func(int) bool { return false }
+	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "tcp", Port: open, BypassVPN: true, TimeoutMs: 500}); r.RttMs >= 0 {
+		t.Fatalf("unprotectable socket must not be used: %+v", r)
+	}
+	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "tcp", Port: open, BypassVPN: false, TimeoutMs: 500}); r.RttMs < 0 {
+		t.Fatalf("system sample must not need protect: %+v", r)
 	}
 }

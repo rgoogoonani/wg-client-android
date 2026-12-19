@@ -133,6 +133,15 @@ static jbyteArray JNICALL n_measure(JNIEnv *env, jclass c, jstring request)
 	return to_bytes(env, buf, len);
 }
 
+static jbyteArray JNICALL n_sample(JNIEnv *env, jclass c, jstring request)
+{
+	const char *r = (*env)->GetStringUTFChars(env, request, 0);
+	int len = 0;
+	char *buf = awgSample((char *)r, &len);
+	(*env)->ReleaseStringUTFChars(env, request, r);
+	return to_bytes(env, buf, len);
+}
+
 static const JNINativeMethod methods[] = {
 	{ "turnOn", "(Ljava/lang/String;ILjava/lang/String;)I", (void *)n_turnOn },
 	{ "turnOff", "(I)V", (void *)n_turnOff },
@@ -149,6 +158,7 @@ static const JNINativeMethod methods[] = {
 	{ "probeBytes", "(Ljava/lang/String;)[B", (void *)n_probe },
 	{ "probeFdBytes", "(ILjava/lang/String;)[B", (void *)n_probeFd },
 	{ "measureBytes", "(Ljava/lang/String;)[B", (void *)n_measure },
+	{ "sampleBytes", "(Ljava/lang/String;)[B", (void *)n_sample },
 };
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)

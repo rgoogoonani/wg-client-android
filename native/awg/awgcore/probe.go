@@ -103,7 +103,7 @@ func Probe(req ProbeRequest) (res ProbeResult) {
 	if err := dev.Up(); err != nil {
 		return ProbeResult{Error: err.Error(), ErrorKind: "config"}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(req.TimeoutMs)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), req.budget())
 	defer cancel()
 
 	// Any packet into the tunnel starts the handshake: send a tiny UDP
@@ -188,6 +188,18 @@ func runOverNet(ctx context.Context, tn tunnelNet, req ProbeRequest) ProbeResult
 	return res
 }
 
+// budget is the whole probe deadline: connect + delay test, plus one
+// measurement round when targets are given.
+func (req ProbeRequest) budget() time.Duration {
+	d := time.Duration(req.TimeoutMs) * time.Millisecond
+	if len(req.Targets) > 0 {
+		o := req.Options
+		o.defaults()
+		d += measureBudget(o)
+	}
+	return d
+}
+
 // ProbeOverPacketFd measures through another engine (OpenVPN): fd is one end
 // of a datagram socketpair whose other end the engine uses as its tun
 // device. Packets are pumped between the fd and a userspace netstack.
@@ -208,7 +220,7 @@ func ProbeOverPacketFd(fd int, req ProbeRequest) (res ProbeResult) {
 		return ProbeResult{Error: err.Error(), ErrorKind: "config"}
 	}
 	defer tunDev.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(req.TimeoutMs)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), req.budget())
 	defer cancel()
 	stop := make(chan struct{})
 	defer close(stop)
@@ -290,16 +302,18 @@ func ProbeFdJSON(fd int, reqJSON string) string {
 	return toJSON(ProbeOverPacketFd(fd, req))
 }
 
-// MeasureJSON measures targets with system sockets.
+// MeasureJSON measures targets with system sockets ("bypassVpn": outside
+// the tunnel).
 func MeasureJSON(reqJSON string) string {
 	var req struct {
-		Targets []Target       `json:"targets"`
-		Options MeasureOptions `json:"options"`
+		Targets   []Target       `json:"targets"`
+		Options   MeasureOptions `json:"options"`
+		BypassVPN bool           `json:"bypassVpn"`
 	}
 	if err := json.Unmarshal([]byte(reqJSON), &req); err != nil {
 		return toJSON(map[string]string{"error": err.Error()})
 	}
 	return toJSON(struct {
 		Targets []TargetResult `json:"targets"`
-	}{MeasureSystem(req.Targets, req.Options)})
+	}{MeasureSystem(req.Targets, req.Options, req.BypassVPN)})
 }

@@ -159,6 +159,13 @@ func awgMeasure(request *C.char, outLen *C.int) *C.char {
 	return cbytes(awgcore.MeasureJSON(C.GoString(request)), outLen)
 }
 
+// awgSample takes one live-monitor sample (JSON SampleRequest).
+//
+//export awgSample
+func awgSample(request *C.char, outLen *C.int) *C.char {
+	return cbytes(awgcore.SampleJSON(C.GoString(request)), outLen)
+}
+
 //export awgFree
 func awgFree(p unsafe.Pointer) { C.free(p) }
 
