@@ -1,0 +1,17 @@
+private_key=97a005e93a60b13a5f7154450b3ee0a6975e2d418b9d9b52086c8194a5cc23d7
+jc=5
+jmin=10
+jmax=50
+s1=0
+s2=0
+h1=1
+h2=2
+h3=3
+h4=4
+i1=<b 0xc700000001><r 16><t>
+i2=<r 40>
+replace_peers=true
+public_key=ab4aa87d817ed0962d6112ea6d909afc61886106cbbe951f16bf43989971f36a
+endpoint=[2001:db8::7]:443
+replace_allowed_ips=true
+allowed_ip=0.0.0.0/0
