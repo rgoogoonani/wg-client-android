@@ -3,7 +3,7 @@
 # Usage: build-awg.sh <out-jniLibs-dir> [abi...]
 # Needs: Go (version from native/awg/go.mod, auto-downloaded), ANDROID_NDK_HOME.
 set -euo pipefail
-OUT=${1:?output dir}
+OUT=$(mkdir -p "${1:?output dir}" && cd "$1" && pwd)
 shift || true
 ABIS=${*:-"arm64-v8a armeabi-v7a x86_64 x86"}
 API=${ANDROID_MIN_API:-26}

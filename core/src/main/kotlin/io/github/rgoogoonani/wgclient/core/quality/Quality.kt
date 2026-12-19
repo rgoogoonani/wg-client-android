@@ -153,8 +153,8 @@ class RollingWindow(private val capacity: Int = 60) {
     }
 }
 
-/** The hops of the line monitor, closest first. */
-enum class Hop { ROUTER, IRAN, VPN_SERVER, VIA_VPN }
+/** The hops of the line monitor, closest first. GAME is the chosen game server through the VPN. */
+enum class Hop { ROUTER, IRAN, VPN_SERVER, VIA_VPN, GAME }
 
 /** Plain-language verdict shown above the path view. */
 enum class Diagnosis {
@@ -166,6 +166,7 @@ enum class Diagnosis {
     SERVER_UNREACHABLE,
     SERVER_ROUTE,
     SERVER_UPLINK,
+    GAME_ROUTE,
     UNSTABLE,
 }
 
@@ -194,6 +195,7 @@ object Diagnoser {
             dead(Hop.VPN_SERVER) && !hops.containsKey(Hop.VIA_VPN) -> Diagnosis.SERVER_UNREACHABLE
             bad(Hop.VPN_SERVER) -> Diagnosis.SERVER_ROUTE
             dead(Hop.VIA_VPN) || bad(Hop.VIA_VPN) -> Diagnosis.SERVER_UPLINK
+            dead(Hop.GAME) || bad(Hop.GAME) -> Diagnosis.GAME_ROUTE
             Hop.entries.any { shaky(it) } -> Diagnosis.UNSTABLE
             else -> Diagnosis.ALL_GOOD
         }

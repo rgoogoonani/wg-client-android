@@ -1,0 +1,78 @@
+package io.github.rgoogoonani.wgclient.work
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.github.rgoogoonani.wgclient.graph
+import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import java.util.concurrent.TimeUnit
+
+object Jobs {
+    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    fun schedule(context: Context) {
+        val wm = WorkManager.getInstance(context)
+        wm.enqueueUniquePeriodicWork(
+            "shared-data", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<SharedDataWorker>(1, TimeUnit.DAYS).setConstraints(online).build()
+        )
+        wm.enqueueUniquePeriodicWork(
+            "subscriptions", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<SubscriptionWorker>(6, TimeUnit.HOURS).setConstraints(online).build()
+        )
+    }
+
+    fun refreshSubscriptionsNow(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "subscriptions-now", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<SubscriptionWorker>().setConstraints(online).build()
+        )
+    }
+}
+
+/** Updates game-servers.json and iran-ips.txt from the wg-client repository. */
+class SharedDataWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val g = applicationContext.graph
+        if (!g.settings.current().autoUpdateData) return Result.success()
+        if (gaming(g)) return Result.retry()
+        return if (g.sharedData.refresh()) Result.success() else Result.retry()
+    }
+}
+
+/** Re-downloads every subscription and replaces its configs. */
+class SubscriptionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val g = applicationContext.graph
+        if (gaming(g)) return Result.retry()
+        var failed = false
+        for (s in g.configs.listSubscriptions()) {
+            runCatching { g.importer.fetchSubscription(s.url) }
+                .onSuccess { report ->
+                    if (report.imported.isNotEmpty()) {
+                        g.configs.replaceSubscriptionConfigs(s.id, report.imported)
+                        g.configs.markSubscription(s.id, null)
+                        g.log.add("subscription", "${s.name}: ${report.imported.size} configs")
+                    } else {
+                        g.configs.markSubscription(s.id, "empty")
+                    }
+                }
+                .onFailure {
+                    failed = true
+                    g.configs.markSubscription(s.id, it.message ?: "error")
+                }
+        }
+        return if (failed) Result.retry() else Result.success()
+    }
+}
+
+/** Gaming mode pauses background downloads so nothing competes with the match. */
+private fun gaming(g: io.github.rgoogoonani.wgclient.AppGraph): Boolean =
+    (g.vpn.status.value as? VpnStatus.Connected)?.gameName != null

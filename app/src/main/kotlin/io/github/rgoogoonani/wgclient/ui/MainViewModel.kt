@@ -1,0 +1,235 @@
+package io.github.rgoogoonani.wgclient.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.rgoogoonani.wgclient.R
+import io.github.rgoogoonani.wgclient.core.games.ConfigGameResult
+import io.github.rgoogoonani.wgclient.core.games.Game
+import io.github.rgoogoonani.wgclient.core.games.GameRegion
+import io.github.rgoogoonani.wgclient.core.games.GameServers
+import io.github.rgoogoonani.wgclient.core.games.Ranking
+import io.github.rgoogoonani.wgclient.core.games.RegionResult
+import io.github.rgoogoonani.wgclient.core.importer.ImportReport
+import io.github.rgoogoonani.wgclient.data.AppSettings
+import io.github.rgoogoonani.wgclient.data.UsageMode
+import io.github.rgoogoonani.wgclient.data.UsageStore
+import io.github.rgoogoonani.wgclient.data.VpnConfig
+import io.github.rgoogoonani.wgclient.graph
+import io.github.rgoogoonani.wgclient.importer.Importer
+import io.github.rgoogoonani.wgclient.quality.LineMonitor
+import io.github.rgoogoonani.wgclient.quality.MonitorTargets
+import io.github.rgoogoonani.wgclient.quality.Tester
+import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import io.github.rgoogoonani.wgclient.work.Jobs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class TestProgress(val done: Int, val total: Int)
+
+data class GameTestState(
+    val gameId: String,
+    val regionId: String,
+    val running: Boolean,
+    val done: Int,
+    val total: Int,
+    val results: List<ConfigGameResult<VpnConfig>>,
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    val g = app.graph
+    private val ctx get() = getApplication<Application>()
+
+    val settings: StateFlow<AppSettings?> = g.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val configs: StateFlow<List<VpnConfig>> = g.configs.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val subscriptions = g.configs.subscriptions.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val status = g.vpn.status
+    val live = g.vpn.live
+    val games = g.sharedData.games
+    val line = g.lineMonitor.state
+    val monthUsage: StateFlow<Map<Long, UsageStore.Total>> = g.db.changes.map { g.usage.monthTotals() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private val _testing = MutableStateFlow<TestProgress?>(null)
+    val testing: StateFlow<TestProgress?> = _testing.asStateFlow()
+
+    private val _gameTest = MutableStateFlow<GameTestState?>(null)
+    val gameTest: StateFlow<GameTestState?> = _gameTest.asStateFlow()
+
+    private val _regions = MutableStateFlow<Map<String, List<GameRegion>>>(emptyMap())
+    val regions: StateFlow<Map<String, List<GameRegion>>> = _regions.asStateFlow()
+
+    private var testJob: Job? = null
+    private var gameJob: Job? = null
+
+    fun say(resId: Int, vararg args: Any) {
+        _events.tryEmit(ctx.getString(resId, *args))
+    }
+
+    fun updateSettings(f: (AppSettings) -> AppSettings) = viewModelScope.launch { g.settings.update(f) }
+
+    fun connect(configId: Long? = null) = g.vpn.connect(ctx, configId)
+    fun disconnect() = g.vpn.disconnect(ctx)
+
+    fun select(configId: Long) = updateSettings { it.copy(selectedConfigId = configId) }
+
+    // --- configs
+
+    fun importUris(uris: List<Uri>) = viewModelScope.launch { report(g.importer.importUris(uris)) }
+    fun importText(text: String, source: String) = viewModelScope.launch { report(g.importer.importText(text, source)) }
+
+    fun addSubscription(url: String) = viewModelScope.launch {
+        runCatching { g.importer.fetchSubscription(url) }
+            .onSuccess { r ->
+                if (r.imported.isEmpty()) say(R.string.import_nothing)
+                else {
+                    val name = Uri.parse(url).host ?: "Subscription"
+                    val id = g.configs.addSubscription(name, url)
+                    g.configs.replaceSubscriptionConfigs(id, r.imported)
+                    g.configs.markSubscription(id, null)
+                    say(R.string.import_result, r.imported.size)
+                }
+            }
+            .onFailure { say(R.string.subscription_failed, it.message ?: "") }
+    }
+
+    fun refreshSubscriptions() = Jobs.refreshSubscriptionsNow(ctx)
+
+    private fun report(o: Importer.Outcome) {
+        val r: ImportReport = o.report
+        when {
+            r.imported.isEmpty() -> say(R.string.import_nothing)
+            r.skipped.isEmpty() -> say(R.string.import_result, r.imported.size)
+            else -> say(R.string.import_result_skipped, r.imported.size, r.skipped.size)
+        }
+        if (settings.value?.selectedConfigId == null) o.savedIds.firstOrNull()?.let(::select)
+    }
+
+    fun rename(c: VpnConfig, name: String) = viewModelScope.launch { g.configs.update(c.copy(name = name.trim().take(64))) }
+    fun setCap(c: VpnConfig, gb: Double?) = viewModelScope.launch {
+        g.configs.update(c.copy(capBytes = gb?.takeIf { it > 0 }?.let { (it * 1024 * 1024 * 1024).toLong() }))
+    }
+    fun toggleFavorite(c: VpnConfig) = viewModelScope.launch { g.configs.update(c.copy(favorite = !c.favorite)) }
+    fun setCredentials(c: VpnConfig, user: String, pass: String) = viewModelScope.launch {
+        g.configs.update(c.copy(username = user.ifBlank { null }, password = pass.ifEmpty { null }))
+    }
+    fun delete(ids: Collection<Long>) = viewModelScope.launch {
+        val active = status.value.activeConfig?.id
+        if (active != null && active in ids) disconnect()
+        g.configs.delete(ids)
+    }
+
+    // --- general quality test (drives smart connect)
+
+    fun testAll() {
+        if (testJob?.isActive == true) return
+        val list = configs.value
+        if (list.isEmpty()) return
+        testJob = viewModelScope.launch {
+            _testing.value = TestProgress(0, list.size)
+            var done = 0
+            g.tester.testAll(list, g.tester.internetTargets, status.value.activeConfig?.id, withDelay = true) { c, r ->
+                g.configs.saveTest(c.id, Tester.summarize(r))
+                done++
+                _testing.value = TestProgress(done, list.size)
+            }
+            _testing.value = null
+            say(R.string.tested_n, list.size)
+        }
+    }
+
+    // --- games
+
+    fun gamesForAndroid(): List<Game> = games.value.forPlatform("android") + games.value.games.filter { "android" !in it.platforms }
+
+    /** Static regions, or Steam's relay list for Valve games. */
+    fun loadRegions(game: Game) {
+        if (_regions.value.containsKey(game.id)) return
+        if (!game.isValveSdr) {
+            _regions.value = _regions.value + (game.id to game.regions)
+            return
+        }
+        viewModelScope.launch {
+            val text = g.sharedData.valveSdr(game.dynamic!!.appid!!)
+            val list = text?.let { GameServers.regionsFromValveSdr(it) }.orEmpty()
+            _regions.value = _regions.value + (game.id to list)
+        }
+    }
+
+    fun testGame(game: Game, region: GameRegion) {
+        gameJob?.cancel()
+        val list = configs.value
+        if (list.isEmpty()) return
+        gameJob = viewModelScope.launch {
+            val results = ArrayList<ConfigGameResult<VpnConfig>>()
+            _gameTest.value = GameTestState(game.id, region.id, true, 0, list.size, emptyList())
+            val targets = region.targets.map { it.toMeasure() }
+            g.tester.testAll(list, targets, status.value.activeConfig?.id, withDelay = false) { c, r ->
+                val res = if (r.targets.isEmpty()) ConfigGameResult(c, null, r.errorKind ?: r.error)
+                else ConfigGameResult(c, RegionResult(region, r.targets), r.error)
+                synchronized(results) { results += res }
+                _gameTest.value = GameTestState(game.id, region.id, true, results.size, list.size, Ranking.rank(results.toList()))
+            }
+            _gameTest.value = _gameTest.value?.copy(running = false)
+        }
+    }
+
+    fun cancelTests() {
+        testJob?.cancel(); gameJob?.cancel()
+        _testing.value = null
+        _gameTest.value = _gameTest.value?.copy(running = false)
+    }
+
+    /** Gaming mode with the best config for the chosen game. */
+    fun connectGaming(game: Game, region: GameRegion, configId: Long) = viewModelScope.launch {
+        g.settings.update { it.copy(mode = UsageMode.GAMING, gameId = game.id, gameRegionId = region.id, selectedConfigId = configId) }
+        connect(configId)
+    }
+
+    // --- line monitor
+
+    fun monitorTargets(): MonitorTargets {
+        val s = settings.value
+        val st = status.value
+        val cfg = st.activeConfig ?: configs.value.firstOrNull { it.id == s?.selectedConfigId } ?: configs.value.firstOrNull()
+        val game = s?.gameId?.let { games.value.game(it) }
+        val region = game?.regions?.firstOrNull { it.id == s.gameRegionId }
+        val target = region?.targets?.firstOrNull()
+        return MonitorTargets(
+            config = cfg,
+            connected = st is VpnStatus.Connected,
+            serverAddresses = if (st is VpnStatus.Connected) live.value.serverAddresses else emptyList(),
+            tunnelGateway = LineMonitor.gatewayFor(cfg),
+            gameHost = if (s?.mode == UsageMode.GAMING) target?.host else null,
+            gameLabel = game?.name?.pick(g.language())?.let { n -> region?.name?.pick(g.language())?.let { "$n · $it" } ?: n },
+        )
+    }
+
+    fun startMonitor() = g.lineMonitor.start(monitorTargets(), fullView = true)
+    fun stopMonitor() = g.lineMonitor.stop(fullView = true)
+
+    fun refreshSharedData() = viewModelScope.launch {
+        val ok = withContext(Dispatchers.IO) { g.sharedData.refresh() }
+        say(if (ok) R.string.update_done else R.string.update_failed)
+    }
+
+    // --- stats helpers (IO)
+
+    suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+}

@@ -101,7 +101,7 @@ class QualityAndGamesTest {
         val badPing = window(80.0, 85.0, 82.0, 81.0, 84.0, 83.0)
         val dead = window(null, null, null, null, null, null)
         fun d(vararg h: Pair<Hop, WindowStats>, wifi: Boolean = true) =
-            Diagnoser.diagnose(h.associate { it.first to (it.second to (it.first == Hop.VIA_VPN)) }, wifi)
+            Diagnoser.diagnose(h.associate { it.first to (it.second to (it.first == Hop.VIA_VPN || it.first == Hop.GAME)) }, wifi)
 
         assertEquals(Diagnosis.MEASURING, d(Hop.ROUTER to window(1.0, 1.0)))
         assertEquals(Diagnosis.ALL_GOOD, d(Hop.ROUTER to good, Hop.IRAN to good, Hop.VPN_SERVER to good))
@@ -118,6 +118,8 @@ class QualityAndGamesTest {
         )
         val farAndSlow = window(300.0, 310.0, 305.0, 302.0, 308.0, 301.0)
         assertEquals(Diagnosis.SERVER_UPLINK, d(Hop.IRAN to good, Hop.VPN_SERVER to good, Hop.VIA_VPN to farAndSlow))
+        val farGame = window(250.0, 251.0, 252.0, 250.0, 251.0, 250.0)
+        assertEquals(Diagnosis.GAME_ROUTE, d(Hop.IRAN to good, Hop.VPN_SERVER to good, Hop.VIA_VPN to farButFine, Hop.GAME to farGame))
         // Big swings on the router hop are weak Wi-Fi; rare spikes with low jitter are "unstable".
         val swinging = window(5.0, 5.0, 25.0, 5.0, 5.0, 26.0, 5.0, 5.0)
         assertEquals(Diagnosis.WEAK_WIFI, d(Hop.ROUTER to swinging, Hop.IRAN to good))

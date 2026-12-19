@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">WG Client</string>
+
+    <!-- Common -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="copy">Copy</string>
+    <string name="share">Share</string>
+    <string name="stop">Stop</string>
+    <string name="more">More</string>
+    <string name="copied">Copied</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_configs">Configs</string>
+    <string name="tab_quality">Quality</string>
+    <string name="tab_usage">Usage</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Status -->
+    <string name="status_off">Not connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_connected_game">Connected · %1$s</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="status_failed">Connection failed</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="tap_to_connect">Tap to connect</string>
+    <string name="tap_to_disconnect">Tap to disconnect</string>
+    <string name="connected_for">Connected for %1$s</string>
+    <string name="attempt_n">Trying %1$s (attempt %2$d)</string>
+
+    <string name="error_config">This config is broken or not supported.</string>
+    <string name="error_auth">Wrong username or password.</string>
+    <string name="error_needs_credentials">This config needs a username and password.</string>
+    <string name="error_dns">The server address could not be found. Check your internet.</string>
+    <string name="error_permission">VPN permission was not given.</string>
+    <string name="error_timeout">The server does not answer. It may be blocked or down: try another config.</string>
+    <string name="error_engine">The VPN engine stopped unexpectedly. Please try again.</string>
+    <string name="error_no_config">There is no config to connect with.</string>
+    <string name="error_revoked">Another VPN app took over.</string>
+
+    <!-- Modes -->
+    <string name="mode_everyday">Everyday</string>
+    <string name="mode_gaming">Gaming</string>
+    <string name="mode_everyday_hint">The whole phone uses the VPN; Iranian sites go direct.</string>
+    <string name="mode_gaming_hint">Only the game (and Discord) uses the VPN, with the lowest ping.</string>
+
+    <!-- Home -->
+    <string name="smart_connect">Smart connect</string>
+    <string name="smart_connect_hint">Picks the best config for you automatically.</string>
+    <string name="smart_connect_best">Best config is picked automatically</string>
+    <string name="choose_config">Choose a config</string>
+    <string name="welcome_title">Welcome!</string>
+    <string name="welcome_text">Add your config to start. You can pick a file, or a zip with many configs, scan a QR code, or paste a key. That is all you need.</string>
+    <string name="add_config">Add config</string>
+    <string name="game_pick">Choose your game</string>
+    <string name="game_region">Server region</string>
+    <string name="find_best">Find the best config</string>
+    <string name="with_discord">Discord through the VPN too</string>
+    <string name="download">Download</string>
+    <string name="upload">Upload</string>
+    <string name="this_session">This session</string>
+    <string name="line_quality">Line quality</string>
+    <string name="see_details">Details</string>
+
+    <!-- Quality numbers -->
+    <string name="ping">Ping</string>
+    <string name="jitter">Jitter</string>
+    <string name="loss">Loss</string>
+    <string name="swing">Swing</string>
+    <string name="spikes_n">Spikes: %1$d</string>
+    <string name="ms_value">%1$s ms</string>
+
+    <!-- Grades -->
+    <string name="grade_excellent">Excellent</string>
+    <string name="grade_good">Good</string>
+    <string name="grade_fair">Fair</string>
+    <string name="grade_poor">Poor</string>
+    <string name="grade_untested">Not tested</string>
+    <string name="no_answer">No answer</string>
+
+    <!-- Configs -->
+    <string name="test_all">Test all</string>
+    <string name="testing_n">Testing %1$d of %2$d</string>
+    <string name="tested_n">%1$d configs tested</string>
+    <string name="favorite">Favorite</string>
+    <string name="rename">Rename</string>
+    <string name="name">Name</string>
+    <string name="data_cap">Monthly data limit</string>
+    <string name="data_cap_hint">In GB. Leave empty for no limit.</string>
+    <string name="show_qr">Show QR code</string>
+    <string name="qr_too_big">This config is too large for a QR code.</string>
+    <string name="copy_config">Copy config</string>
+    <string name="credentials">Username and password</string>
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="delete_confirm">Delete “%1$s”?</string>
+    <string name="used_this_month">%1$s this month</string>
+    <string name="of_cap">%1$s of %2$s</string>
+    <string name="subscriptions">Subscriptions</string>
+    <string name="update">Update</string>
+    <string name="subscription_error">Last update failed</string>
+    <string name="sort_best">Best first</string>
+    <string name="config_active">In use</string>
+    <string name="secret_warning">This contains your private key. Share it only with people you trust.</string>
+
+    <!-- Import -->
+    <string name="import_title">Add configs</string>
+    <string name="import_file">File or zip</string>
+    <string name="import_file_hint">One or many .conf, .ovpn or .zip files</string>
+    <string name="import_qr">Scan a QR code</string>
+    <string name="import_qr_hint">From another phone or a picture</string>
+    <string name="import_clipboard">Paste from clipboard</string>
+    <string name="import_clipboard_hint">A copied config or vpn:// key</string>
+    <string name="import_subscription">Subscription link</string>
+    <string name="import_subscription_hint">Updated automatically every 6 hours</string>
+    <string name="import_text">Type or paste</string>
+    <string name="import_text_hint">Config text or vpn:// key</string>
+    <string name="clipboard_empty">The clipboard is empty.</string>
+    <string name="import_nothing">No config was found.</string>
+    <string name="import_result">%1$d configs added</string>
+    <string name="import_result_skipped">%1$d added, %2$d skipped</string>
+    <string name="subscription_failed">Could not get the subscription: %1$s</string>
+    <string name="camera_denied">Camera permission is needed to scan.</string>
+    <string name="scan_hint">Point the camera at the QR code</string>
+    <string name="link">Link</string>
+
+    <!-- Quality screen -->
+    <string name="tab_line">Your line</string>
+    <string name="tab_games">Game servers</string>
+    <string name="hop_you">You</string>
+    <string name="hop_router">Modem / router</string>
+    <string name="hop_iran">Iran internet</string>
+    <string name="hop_vpn_server">VPN server</string>
+    <string name="hop_via_vpn">Internet via VPN</string>
+    <string name="hop_game">Game server</string>
+    <string name="via_tunnel">measured through the VPN</string>
+    <string name="connect_to_measure">Connect to measure</string>
+    <string name="measuring">Measuring…</string>
+    <string name="on_wifi">On Wi-Fi</string>
+    <string name="on_mobile">On mobile data</string>
+    <string name="legend_title">Ping colors (you to the VPN server)</string>
+    <string name="legend_remote">Far hops (internet via VPN, game) use a wider scale: under 60 ms green, over 200 ms red.</string>
+    <string name="legend_jitter">Jitter and loss are colored the same way; a hop shows its worst color.</string>
+
+    <string name="diag_measuring">Checking your line…</string>
+    <string name="diag_measuring_text">This takes a few seconds.</string>
+    <string name="diag_all_good">Your line is healthy</string>
+    <string name="diag_all_good_text">Ping, jitter and loss are fine all the way.</string>
+    <string name="diag_no_network">No internet</string>
+    <string name="diag_no_network_text">Your phone has no working internet. Check Wi-Fi or mobile data.</string>
+    <string name="diag_weak_wifi">Weak Wi-Fi or modem</string>
+    <string name="diag_weak_wifi_text">The problem is between your phone and the modem. Move closer to it, use 5 GHz Wi-Fi, or restart the modem.</string>
+    <string name="diag_isp_problem">Your internet provider is slow</string>
+    <string name="diag_isp_problem_text">Ping inside Iran is high or unstable. A VPN cannot fix this; try another network, such as mobile data.</string>
+    <string name="diag_server_unreachable">The VPN server does not answer</string>
+    <string name="diag_server_unreachable_text">Your internet works, but this VPN server cannot be reached. It may be blocked or down: try another config.</string>
+    <string name="diag_server_route">Slow route to the VPN server</string>
+    <string name="diag_server_route_text">Your internet is fine, but the path to this VPN server is slow. A config with a closer server will help.</string>
+    <string name="diag_server_uplink">The VPN server\'s internet is slow</string>
+    <string name="diag_server_uplink_text">You reach the VPN server well, but its own internet is slow. Try another config.</string>
+    <string name="diag_game_route">Slow route to the game server</string>
+    <string name="diag_game_route_text">The VPN works, but its server is far from the game. Use “Find the best config” for this game, or pick a closer region.</string>
+    <string name="diag_unstable">Unstable connection</string>
+    <string name="diag_unstable_text">Ping jumps up and down, so games may lag. Pause downloads and video, or move closer to the modem.</string>
+
+    <string name="game">Game</string>
+    <string name="region">Region</string>
+    <string name="test_game">Test my configs for this game</string>
+    <string name="best_for_game">Best for this game</string>
+    <string name="connect_gaming">Connect in gaming mode</string>
+    <string name="loading_regions">Getting the server list…</string>
+    <string name="regions_unavailable">Could not get this game\'s servers. Check your internet and try again.</string>
+    <string name="note_official">Official server</string>
+    <string name="note_approx">Approximate: a data center next to the game\'s servers</string>
+    <string name="note_login">Login server</string>
+    <string name="note_unverified">Not verified</string>
+    <string name="add_configs_first">Add configs first.</string>
+    <string name="update_lists">Update game list</string>
+    <string name="update_done">Lists updated</string>
+    <string name="update_failed">Update failed; using the saved lists.</string>
+    <string name="method_note">Measured with %1$s</string>
+
+    <!-- Usage -->
+    <string name="all_configs">All</string>
+    <string name="range_24h">24 hours</string>
+    <string name="range_30d">30 days</string>
+    <string name="range_12m">12 months</string>
+    <string name="total">Total</string>
+    <string name="this_month">This month</string>
+    <string name="no_usage">No usage recorded yet.</string>
+    <string name="clear_usage">Clear usage history</string>
+    <string name="clear_usage_confirm">Delete the usage history of “%1$s”?</string>
+    <string name="by_config">By config</string>
+    <string name="left">%1$s left</string>
+    <string name="usage_note">Counted on this phone, by config. Your provider may count a little differently.</string>
+
+    <!-- Settings -->
+    <string name="section_connection">Connection</string>
+    <string name="failover">Switch config if one fails</string>
+    <string name="failover_hint">Tries the next best config by itself.</string>
+    <string name="auto_reconnect">Reconnect automatically</string>
+    <string name="auto_reconnect_hint">After the network changes or the connection drops.</string>
+    <string name="connect_on_boot">Connect when the phone starts</string>
+    <string name="kill_switch">Block internet without VPN</string>
+    <string name="kill_switch_hint">Opens Android\'s VPN settings: turn on “Always-on VPN” and “Block connections without VPN” for WG Client.</string>
+    <string name="section_routing">What uses the VPN</string>
+    <string name="split_apps">Apps</string>
+    <string name="split_all">All apps</string>
+    <string name="split_only">Only selected apps</string>
+    <string name="split_except">All except selected</string>
+    <string name="split_summary_only">Only %1$d apps</string>
+    <string name="split_summary_except">All except %1$d apps</string>
+    <string name="iran_direct">Iranian sites without VPN</string>
+    <string name="iran_direct_hint">Banks and Iranian apps work faster and use no VPN data.</string>
+    <string name="bypass_lan">Home network without VPN</string>
+    <string name="bypass_lan_hint">The modem, printer and TV stay reachable.</string>
+    <string name="custom_dns">Custom DNS</string>
+    <string name="custom_dns_hint">Empty uses the config\'s DNS. Separate with commas.</string>
+    <string name="invalid_dns">Invalid DNS address</string>
+    <string name="section_gaming">Gaming mode</string>
+    <string name="section_data">Data and alerts</string>
+    <string name="cap_alerts" formatted="false">Alert at 80% and 100% of a data limit</string>
+    <string name="auto_update_data">Update the game and Iran lists automatically</string>
+    <string name="update_now">Update now</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="language">Language</string>
+    <string name="lang_fa" translatable="false">فارسی</string>
+    <string name="lang_en" translatable="false">English</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="section_backup">Backup</string>
+    <string name="backup_export">Save a backup</string>
+    <string name="backup_import">Restore a backup</string>
+    <string name="backup_hint">The backup holds your private keys: keep the file safe.</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="backup_restored">%1$d configs restored</string>
+    <string name="backup_invalid">This is not a WG Client backup.</string>
+    <string name="section_help">Help</string>
+    <string name="logs">Logs</string>
+    <string name="logs_hint">For troubleshooting. Keys and passwords are never logged.</string>
+    <string name="logs_empty">No logs yet.</string>
+    <string name="clear">Clear</string>
+    <string name="about">About</string>
+    <string name="version">Version %1$s</string>
+    <string name="about_text">A simple AmneziaWG, WireGuard and OpenVPN client for everyday use and gaming.</string>
+    <string name="downloads">Downloads and updates</string>
+    <string name="licenses">Open-source licenses</string>
+
+    <!-- Apps screen -->
+    <string name="apps_title">Apps that use the VPN</string>
+    <string name="presets">Quick groups</string>
+    <string name="preset_games">Games</string>
+    <string name="preset_discord">Discord</string>
+    <string name="preset_browsers">Browsers</string>
+    <string name="preset_telegram">Telegram</string>
+    <string name="preset_social">Social apps</string>
+    <string name="search_apps">Search apps</string>
+    <string name="show_system">Show system apps</string>
+    <string name="selected_n">%1$d selected</string>
+    <string name="apps_gaming_note">In gaming mode only the chosen game (and Discord) uses the VPN; these choices are for everyday mode.</string>
+    <string name="apps_reconnect_note">Changes apply the next time you connect.</string>
+
+    <!-- Notifications, tile, widget -->
+    <string name="channel_vpn">VPN status</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="notif_speed">↓ %1$s   ↑ %2$s</string>
+    <string name="notif_ping">Ping %1$d ms</string>
+    <string name="cap_reached_title">%1$s: data limit reached</string>
+    <string name="cap_warning_title">%1$s: 80%% of the data limit used</string>
+    <string name="cap_text">%1$s of %2$s used this month</string>
+    <string name="widget_description">Connect and see the VPN status</string>
+    <string name="widget_tap">Tap to connect</string>
+    <string name="unit_b">B</string>
+    <string name="unit_kb">KB</string>
+    <string name="unit_mb">MB</string>
+    <string name="unit_gb">GB</string>
+    <string name="unit_tb">TB</string>
+    <string name="per_second">%1$s/s</string>
+    <string name="never_tested">Tap “Test all” to see which config is best.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="notifications_hint">Allow notifications to see speed and ping while connected.</string>
+</resources>
