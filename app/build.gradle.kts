@@ -107,6 +107,12 @@ android {
             test.systemProperty("roborazzi.test.record", "true")
             providers.gradleProperty("robolectricRepo").orNull?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
             test.maxHeapSize = "3g"
+            // Real AmneziaWG engine for EngineIntegrationTest (native/build-host.sh).
+            val host = rootProject.layout.projectDirectory.dir("build/host").asFile
+            if (host.resolve("libawg.so").exists()) {
+                test.systemProperty("java.library.path", host.path)
+                test.systemProperty("awgTestServer", host.resolve("awg-testserver").path)
+            }
             // A fresh JVM per test class keeps Compose/Robolectric state from leaking between screens.
             test.forkEvery = 1
         }

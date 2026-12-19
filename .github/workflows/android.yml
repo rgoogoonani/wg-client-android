@@ -53,8 +53,10 @@ jobs:
           native/build-awg.sh app/src/main/jniLibs
           native/build-openvpn.sh
 
-      - name: App tests and screenshots
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+      - name: App tests (real engine via JNI) and screenshots
+        run: |
+          native/build-host.sh
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         if: always()
