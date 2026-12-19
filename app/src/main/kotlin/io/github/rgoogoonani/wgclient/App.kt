@@ -1,6 +1,7 @@
 package io.github.rgoogoonani.wgclient
 
 import android.app.Application
+import androidx.work.Configuration
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -114,7 +115,11 @@ class AppGraph(val context: Context) {
     }
 }
 
-class App : Application() {
+class App : Application(), Configuration.Provider {
+    /** WorkManager starts on demand with this app (no startup provider). */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setMinimumLoggingLevel(android.util.Log.WARN).build()
+
     lateinit var graph: AppGraph
         private set
 

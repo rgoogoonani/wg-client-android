@@ -43,7 +43,7 @@ object AwgNative {
 
     private fun ByteArray?.text() = this?.toString(Charsets.UTF_8).orEmpty()
 
-    fun version(): String = versionBytes().text()
+    fun version(): String = if (loaded) versionBytes().text() else ""
     fun lastError(): String = lastErrorBytes().text()
     fun config(handle: Int): String? = getConfigBytes(handle)?.toString(Charsets.UTF_8)
 
@@ -58,20 +58,20 @@ object AwgNative {
     private val json = EngineJson.json
 
     /** Brings up a throwaway userspace tunnel and measures through it (blocking). */
-    fun probe(req: ProbeRequest): ProbeResult =
+    fun probe(req: ProbeRequest): ProbeResult = if (!loaded) ProbeResult(error = "engine missing", errorKind = "config") else
         decode(probeBytes(json.encodeToString(ProbeRequest.serializer(), req)).text(), ProbeResult.serializer())
             ?: ProbeResult(error = "engine", errorKind = "config")
 
     /** Measures through another engine whose tun end is [fd] (consumed). */
-    fun probeFd(fd: Int, req: ProbeRequest): ProbeResult =
+    fun probeFd(fd: Int, req: ProbeRequest): ProbeResult = if (!loaded) ProbeResult(error = "engine missing", errorKind = "config") else
         decode(probeFdBytes(fd, json.encodeToString(ProbeRequest.serializer(), req)).text(), ProbeResult.serializer())
             ?: ProbeResult(error = "engine", errorKind = "config")
 
-    fun measure(req: MeasureRequest): MeasureResponse =
+    fun measure(req: MeasureRequest): MeasureResponse = if (!loaded) MeasureResponse(error = "engine missing") else
         decode(measureBytes(json.encodeToString(MeasureRequest.serializer(), req)).text(), MeasureResponse.serializer())
             ?: MeasureResponse(error = "engine")
 
-    fun sample(req: SampleRequest): SampleResult =
+    fun sample(req: SampleRequest): SampleResult = if (!loaded) SampleResult(error = "engine missing") else
         decode(sampleBytes(json.encodeToString(SampleRequest.serializer(), req)).text(), SampleResult.serializer())
             ?: SampleResult(error = "engine")
 

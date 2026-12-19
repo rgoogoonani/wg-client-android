@@ -75,7 +75,9 @@ fun AuroraBackground(backdrop: LayerBackdrop, modifier: Modifier = Modifier, ene
         drawRect(glass.base)
         val w = size.width
         val h = size.height
-        val r = maxOf(w, h) * (0.55f + 0.1f * energy)
+        val r = maxOf(w, h) * (0.48f + 0.08f * energy)
+        // Dark mode keeps the night sky dark so white text stays readable.
+        val strength = if (glass.dark) 0.30f + 0.14f * energy else 0.55f + 0.25f * energy
         glass.aurora.forEachIndexed { i, c ->
             val a = phase + i * 2.1f
             val center = Offset(
@@ -83,7 +85,7 @@ fun AuroraBackground(backdrop: LayerBackdrop, modifier: Modifier = Modifier, ene
                 h * (0.28f + 0.22f * i + 0.12f * sin(a * 1.3f)),
             )
             drawCircle(
-                Brush.radialGradient(listOf(c.copy(alpha = c.alpha * (0.55f + 0.25f * energy)), Color.Transparent), center, r),
+                Brush.radialGradient(listOf(c.copy(alpha = c.alpha * strength), Color.Transparent), center, r),
                 radius = r, center = center,
             )
         }

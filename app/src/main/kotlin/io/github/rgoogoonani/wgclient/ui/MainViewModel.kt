@@ -190,6 +190,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun showGameTest(state: GameTestState) {
+        _gameTest.value = state
+        _regions.value = _regions.value
+    }
+
     fun cancelTests() {
         testJob?.cancel(); gameJob?.cancel()
         _testing.value = null

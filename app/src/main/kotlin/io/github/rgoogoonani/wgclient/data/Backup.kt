@@ -15,7 +15,8 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class BackupFile(
-    val format: String = FORMAT,
+    /** Required, so that any other JSON file is rejected. */
+    val format: String,
     val version: Int = 1,
     val created: Long = 0,
     val configs: List<BackupConfig> = emptyList(),
@@ -71,6 +72,7 @@ class BackupManager(
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
         val s = settings.current()
         val file = BackupFile(
+            format = BackupFile.FORMAT,
             created = System.currentTimeMillis(),
             configs = configs.list().filter { it.subscriptionId == null }.map {
                 BackupConfig(it.name, it.protocol.id, it.body, it.username, it.password, it.favorite, it.capBytes)

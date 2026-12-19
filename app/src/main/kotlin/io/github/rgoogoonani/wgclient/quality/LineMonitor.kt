@@ -3,6 +3,7 @@ package io.github.rgoogoonani.wgclient.quality
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.annotation.VisibleForTesting
 import io.github.rgoogoonani.wgclient.core.config.Protocol
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnProfile
 import io.github.rgoogoonani.wgclient.core.config.wg.WgParser
@@ -112,8 +113,18 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
         }
     }
 
+    /** Off in JVM tests and screenshots, where there is no native engine; state comes from [show]. */
+    @VisibleForTesting
+    internal var sampling = true
+
+    @VisibleForTesting
+    internal fun show(state: LineState) {
+        _state.value = state
+    }
+
     private fun restart(t: MonitorTargets) {
         job?.cancel()
+        if (!sampling) return
         val fullNow = full
         job = scope.launch {
             val windows = HashMap<Hop, RollingWindow>()

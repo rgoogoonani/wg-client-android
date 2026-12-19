@@ -225,8 +225,8 @@ private fun LiveCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
     val line by vm.line.collectAsStateWithLifecycle()
     GlassCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric(stringResource(R.string.download), speedText(live.rxBps), Brand.Cyan, Modifier.weight(1f))
-            Metric(stringResource(R.string.upload), speedText(live.txBps), Brand.Violet, Modifier.weight(1f))
+            Metric("↓ " + stringResource(R.string.download), speedText(live.rxBps), modifier = Modifier.weight(1f))
+            Metric("↑ " + stringResource(R.string.upload), speedText(live.txBps), modifier = Modifier.weight(1f))
             Metric(stringResource(R.string.this_session), bytesText(live.sessionRx + live.sessionTx), modifier = Modifier.weight(1f))
         }
         val hop = if (s.mode == UsageMode.GAMING) line.hops[Hop.GAME] ?: line.hops[Hop.VPN_SERVER] else line.hops[Hop.VPN_SERVER]
