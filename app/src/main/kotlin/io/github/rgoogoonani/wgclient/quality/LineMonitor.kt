@@ -121,7 +121,9 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
             val remote = HashMap<Hop, Boolean>()
             val hops = buildList {
                 if (fullNow) {
-                    add(Hop.ROUTER); add(Hop.IRAN)
+                    // Mobile data has no router to ping: leave the hop out rather than show it as dead.
+                    if (isOnWifi()) add(Hop.ROUTER)
+                    add(Hop.IRAN)
                 }
                 if (t.config != null || t.serverAddresses.isNotEmpty()) add(Hop.VPN_SERVER)
                 if (fullNow && t.connected) add(Hop.VIA_VPN)

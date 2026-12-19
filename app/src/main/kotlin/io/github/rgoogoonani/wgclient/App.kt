@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import io.github.rgoogoonani.wgclient.data.AppCatalog
+import io.github.rgoogoonani.wgclient.data.BackupManager
 import io.github.rgoogoonani.wgclient.data.ConfigStore
 import io.github.rgoogoonani.wgclient.data.Db
 import io.github.rgoogoonani.wgclient.data.SettingsStore
@@ -14,9 +15,23 @@ import io.github.rgoogoonani.wgclient.importer.Importer
 import io.github.rgoogoonani.wgclient.quality.LineMonitor
 import io.github.rgoogoonani.wgclient.quality.Tester
 import io.github.rgoogoonani.wgclient.util.LogStore
+import io.github.rgoogoonani.wgclient.util.Months
 import io.github.rgoogoonani.wgclient.vpn.Notifications
 import io.github.rgoogoonani.wgclient.vpn.VpnController
 import io.github.rgoogoonani.wgclient.work.Jobs
+import android.content.ComponentName
+import android.service.quicksettings.TileService
+import io.github.rgoogoonani.wgclient.data.AppSettings
+import io.github.rgoogoonani.wgclient.data.UsageMode
+import io.github.rgoogoonani.wgclient.data.VpnConfig
+import io.github.rgoogoonani.wgclient.quality.MonitorTargets
+import io.github.rgoogoonani.wgclient.tile.VpnTileService
+import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import io.github.rgoogoonani.wgclient.widget.StatusWidget
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +50,62 @@ class AppGraph(val context: Context) {
     val lineMonitor = LineMonitor(context) { sharedData.iranRanges() }
     val tester = Tester(context, log)
     val importer = Importer(context, configs, log)
+    val backup = BackupManager(context, configs, settings)
+
+    /** What the line monitor looks at, for the given settings and VPN state. */
+    fun monitorTargets(s: AppSettings?, st: VpnStatus, all: List<VpnConfig>): MonitorTargets {
+        val cfg = st.activeConfig ?: all.firstOrNull { it.id == s?.selectedConfigId } ?: all.firstOrNull()
+        val gaming = s?.mode == UsageMode.GAMING
+        val game = s?.gameId?.let { sharedData.games.value.game(it) }
+        val region = game?.regions?.firstOrNull { it.id == s.gameRegionId } ?: game?.regions?.firstOrNull()
+        val lang = language()
+        return MonitorTargets(
+            config = cfg,
+            connected = st is VpnStatus.Connected,
+            serverAddresses = if (st is VpnStatus.Connected) vpn.live.value.serverAddresses else emptyList(),
+            tunnelGateway = LineMonitor.gatewayFor(cfg),
+            gameHost = if (gaming) region?.targets?.firstOrNull()?.host else null,
+            gameLabel = if (gaming) game?.name?.pick(lang)?.let { n -> region?.name?.pick(lang)?.let { "$n · $it" } ?: n } else null,
+        )
+    }
+
+    /**
+     * While connected, a light line monitor runs for the notification's ping;
+     * the widget and tile follow the VPN state.
+     */
+    fun observe() {
+        var monitoring = false
+        scope.launch {
+            combine(vpn.status, settings.flow) { st, s -> st to s }
+                .distinctUntilChanged { a, b -> a.first == b.first && a.second.mode == b.second.mode && a.second.gameId == b.second.gameId && a.second.gameRegionId == b.second.gameRegionId }
+                .collect { (st, s) ->
+                    val connected = st is VpnStatus.Connected
+                    val targets = monitorTargets(s, st, configs.list())
+                    when {
+                        connected && !monitoring -> { lineMonitor.start(targets, fullView = false); monitoring = true }
+                        !connected && monitoring && st !is VpnStatus.Reconnecting -> {
+                            lineMonitor.stop(fullView = false); monitoring = false
+                            lineMonitor.update(targets)
+                        }
+                        else -> lineMonitor.update(targets)
+                    }
+                }
+        }
+        scope.launch {
+            vpn.status.map { it::class to it.activeConfig?.id }.distinctUntilChanged().collect {
+                StatusWidget.refresh(context)
+                runCatching {
+                    TileService.requestListeningState(context, ComponentName(context, VpnTileService::class.java))
+                }
+            }
+        }
+    }
+
+    /** Solar Hijri months for Persian, Gregorian otherwise. */
+    fun months() = Months(language() == "fa")
+
+    /** Usage per config in the current (calendar) month. */
+    fun monthTotals() = usage.totalsSince(months().startOf(java.time.LocalDate.now()))
 
     /** "fa" or "en", following the per-app language. */
     fun language(): String {
@@ -56,6 +127,7 @@ class App : Application() {
         }
         Notifications.createChannels(this)
         Jobs.schedule(this)
+        graph.observe()
         graph.log.add("app", "WG Client ${BuildConfig.VERSION_NAME} started")
     }
 }

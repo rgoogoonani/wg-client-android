@@ -56,7 +56,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.time.YearMonth
 
 /**
  * The VPN: picks a config (smart connect / failover), starts the engine,
@@ -326,8 +325,8 @@ class TunnelService : VpnService(), TunHost {
     private suspend fun checkCap(cfg: VpnConfig, settings: AppSettings) {
         val cap = graph.configs.get(cfg.id)?.capBytes ?: return
         if (!settings.capAlerts || cap <= 0) return
-        val used = graph.usage.monthTotals()[cfg.id]?.total ?: 0
-        val month = YearMonth.now().toString()
+        val used = graph.monthTotals()[cfg.id]?.total ?: 0
+        val month = graph.months().key(java.time.LocalDate.now())
         val prefs = getSharedPreferences("cap_alerts", MODE_PRIVATE)
         for (pct in listOf(80, 100)) {
             val key = "${cfg.id}-$month-$pct"

@@ -16,7 +16,10 @@ fun signingValue(key: String, env: String): String? = System.getenv(env) ?: sign
 
 android {
     namespace = "io.github.rgoogoonani.wgclient"
-    compileSdk = 36
+    // Compose 1.13 and Backdrop 2 need the Android 17 QPR2 (37.2) APIs to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.github.rgoogoonani.wgclient"
@@ -77,7 +80,7 @@ android {
     sourceSets {
         getByName("main") {
             // game-servers.json and iran-ips.txt, shared with the core tests.
-            assets.srcDir(rootProject.file("data"))
+            assets.directories.add(rootProject.file("data").path)
         }
     }
 

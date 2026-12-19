@@ -60,7 +60,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val live = g.vpn.live
     val games = g.sharedData.games
     val line = g.lineMonitor.state
-    val monthUsage: StateFlow<Map<Long, UsageStore.Total>> = g.db.changes.map { g.usage.monthTotals() }
+    val monthUsage: StateFlow<Map<Long, UsageStore.Total>> = g.db.changes.map { g.monthTotals() }
         .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -196,30 +196,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _gameTest.value = _gameTest.value?.copy(running = false)
     }
 
-    /** Gaming mode with the best config for the chosen game. */
-    fun connectGaming(game: Game, region: GameRegion, configId: Long) = viewModelScope.launch {
+    /** Gaming mode with the best config for the chosen game; [connect] goes through the VPN permission check. */
+    fun connectGaming(game: Game, region: GameRegion, configId: Long, connect: (Long?) -> Unit) = viewModelScope.launch {
         g.settings.update { it.copy(mode = UsageMode.GAMING, gameId = game.id, gameRegionId = region.id, selectedConfigId = configId) }
         connect(configId)
     }
 
+    fun chooseGame(gameId: String, regionId: String?) = updateSettings { it.copy(gameId = gameId, gameRegionId = regionId) }
+
     // --- line monitor
 
-    fun monitorTargets(): MonitorTargets {
-        val s = settings.value
-        val st = status.value
-        val cfg = st.activeConfig ?: configs.value.firstOrNull { it.id == s?.selectedConfigId } ?: configs.value.firstOrNull()
-        val game = s?.gameId?.let { games.value.game(it) }
-        val region = game?.regions?.firstOrNull { it.id == s.gameRegionId }
-        val target = region?.targets?.firstOrNull()
-        return MonitorTargets(
-            config = cfg,
-            connected = st is VpnStatus.Connected,
-            serverAddresses = if (st is VpnStatus.Connected) live.value.serverAddresses else emptyList(),
-            tunnelGateway = LineMonitor.gatewayFor(cfg),
-            gameHost = if (s?.mode == UsageMode.GAMING) target?.host else null,
-            gameLabel = game?.name?.pick(g.language())?.let { n -> region?.name?.pick(g.language())?.let { "$n · $it" } ?: n },
-        )
-    }
+    fun monitorTargets(): MonitorTargets = g.monitorTargets(settings.value, status.value, configs.value)
 
     fun startMonitor() = g.lineMonitor.start(monitorTargets(), fullView = true)
     fun stopMonitor() = g.lineMonitor.stop(fullView = true)
@@ -228,6 +215,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ok = withContext(Dispatchers.IO) { g.sharedData.refresh() }
         say(if (ok) R.string.update_done else R.string.update_failed)
     }
+
+    // --- subscriptions
+
+    fun deleteSubscription(id: Long) = viewModelScope.launch { g.configs.deleteSubscription(id, withConfigs = true) }
+
+    // --- backup
+
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
+        runCatching { g.backup.export(uri) }
+            .onSuccess { say(R.string.backup_done) }
+            .onFailure { say(R.string.backup_invalid) }
+    }
+
+    fun importBackup(uri: Uri) = viewModelScope.launch {
+        val n = runCatching { g.backup.restore(uri) }.getOrNull()
+        if (n == null) say(R.string.backup_invalid)
+        else {
+            say(R.string.backup_restored, n)
+            if (g.configs.listSubscriptions().isNotEmpty()) refreshSubscriptions()
+        }
+    }
+
+    fun clearUsage(configId: Long?) = viewModelScope.launch { g.usage.clear(configId) }
 
     // --- stats helpers (IO)
 
