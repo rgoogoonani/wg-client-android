@@ -24,6 +24,11 @@ class AppCatalog(private val context: Context) {
     @Volatile
     private var cache: List<App>? = null
 
+    /** Call when an app was installed, updated or removed. */
+    fun invalidate() {
+        cache = null
+    }
+
     suspend fun apps(refresh: Boolean = false): List<App> = withContext(Dispatchers.IO) {
         cache?.takeIf { !refresh } ?: load().also { cache = it }
     }

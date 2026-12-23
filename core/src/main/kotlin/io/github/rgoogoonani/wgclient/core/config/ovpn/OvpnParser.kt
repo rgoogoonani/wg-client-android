@@ -44,8 +44,14 @@ object OvpnParser {
             val trimmed = raw.trim()
             i++
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) continue
-            // Inline block start: a line consisting of "<tag>".
-            val open = Regex("^<([A-Za-z0-9_-]+)>$").find(trimmed)
+            val tokens = tokenize(raw) ?: run {
+                issues += ConfigIssue(Severity.WARNING, Code.MALFORMED_LINE, lineNo, detail = trimmed.take(60))
+                null
+            } ?: continue
+            if (tokens.isEmpty()) continue
+            // Inline block: a line with nothing but "<tag>". Like OpenVPN, the
+            // first line that begins with the closing tag ends it.
+            val open = tokens.singleOrNull()?.let { Regex("<([A-Za-z0-9_-]+)>").matchEntire(it) }
             if (open != null) {
                 val tag = open.groupValues[1].lowercase()
                 val closeTag = "</$tag>"
@@ -54,7 +60,7 @@ object OvpnParser {
                 while (i < lines.size) {
                     val l = lines[i]
                     i++
-                    if (l.trim().equals(closeTag, ignoreCase = true)) {
+                    if (l.trimStart().startsWith(closeTag, ignoreCase = true)) {
                         closed = true; break
                     }
                     sb.append(l).append('\n')
@@ -65,11 +71,6 @@ object OvpnParser {
                 items += OvpnBlock(tag, sb.toString(), lineNo)
                 continue
             }
-            val tokens = tokenize(raw) ?: run {
-                issues += ConfigIssue(Severity.WARNING, Code.MALFORMED_LINE, lineNo, detail = trimmed.take(60))
-                null
-            } ?: continue
-            if (tokens.isEmpty()) continue
             val name = tokens[0].removePrefix("--").lowercase()
             items += OvpnDirective(name, tokens.drop(1), lineNo)
         }

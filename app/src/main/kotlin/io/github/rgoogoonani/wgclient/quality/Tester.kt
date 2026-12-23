@@ -97,15 +97,14 @@ class Tester(private val context: Context, private val log: LogStore) {
         return ProbeResult(ok = r.error == null, handshakeMs = 0, delayMs = -1, error = r.error, targets = r.targets)
     }
 
-    private fun resolve(host: String): IpAddress? = IpAddress.parse(host)
-        ?: runCatching { InetAddress.getAllByName(host) }.getOrNull()
-            ?.let { all -> all.firstOrNull { it is Inet4Address } ?: all.firstOrNull() }
-            ?.hostAddress?.let { IpAddress.parse(it) }
+    private fun resolve(host: String): List<IpAddress> = IpAddress.parse(host)?.let { listOf(it) }
+        ?: runCatching { InetAddress.getAllByName(host) }.getOrNull().orEmpty()
+            .sortedBy { it !is Inet4Address }.mapNotNull { a -> a.hostAddress?.let(IpAddress::parse) }
 
     private fun awgProbe(c: VpnConfig, targets: List<MeasureTarget>, withDelay: Boolean): ProbeResult {
         val cfg = WgParser.parse(c.body).getOrThrow()
         val uapi = try {
-            WgUapi.toUapi(cfg, ::resolve)
+            WgUapi.toUapi(cfg) { resolve(it).firstOrNull() }
         } catch (e: WgUapi.UnresolvedEndpointException) {
             return ProbeResult(error = "DNS: ${e.host}", errorKind = "dns")
         }
@@ -141,9 +140,10 @@ class Tester(private val context: Context, private val log: LogStore) {
             override fun resolve(host: String) = this@Tester.resolve(host)
             override fun log(line: String) = log.add("probe", line)
         }
+        val workDir = File(context.noBackupFilesDir, "probe-${probeCounter.incrementAndGet()}")
         val engine = OpenVpnEngine(
             executable = File(context.applicationInfo.nativeLibraryDir, "libovpnexec.so"),
-            workDir = File(context.noBackupFilesDir, "probe-${probeCounter.incrementAndGet()}"),
+            workDir = workDir,
             profile = profile,
             username = c.username ?: profile.embeddedUsername,
             password = c.password ?: profile.embeddedPassword,
@@ -177,6 +177,8 @@ class Tester(private val context: Context, private val log: LogStore) {
             return r.copy(handshakeMs = handshakeMs)
         } finally {
             engine.stop()
+            // It holds the config with its keys.
+            workDir.deleteRecursively()
             runCatching { theirs.close() }
             runCatching { ours.close() }
         }

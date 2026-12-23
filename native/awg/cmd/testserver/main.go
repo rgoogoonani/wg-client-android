@@ -2,6 +2,9 @@
 // integration tests. It prints a client config (wg-quick format) on stdout,
 // then serves until stdin is closed. Inside the tunnel, 10.9.0.1 answers
 // ICMP echo, HTTP on TCP 80 and a UDP echo beacon on 7770.
+//
+// With -tun it serves a real network interface instead (root only), for the
+// emulator tests in e2e/: the host then routes and NATs the client's traffic.
 package main
 
 import (
@@ -19,6 +22,7 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
+	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 	"golang.org/x/crypto/curve25519"
 )
@@ -37,6 +41,14 @@ var presets = map[string]preset{
 		quick: "Jc = 5\nJmin = 10\nJmax = 50\nS1 = 31\nS2 = 67\nS3 = 19\nS4 = 7\nH1 = 100000-200000\nH2 = 300000-400000\nH3 = 500000-600000\nH4 = 700000-800000\n" +
 			"I1 = <b 0xc70000000108ce1bc8fd1b5e6c7e><r 16><t>\n",
 	},
+	"awg3": {
+		uapi: "jc=3\njmin=64\njmax=128\ns1=24\ns2=40\ns3=16\ns4=12\nh1=1000000-1999999\nh2=2000000-2999999\nh3=3000000-3999999\nh4=4000000-4999999\n" +
+			"header_protection_key=2b75876506a6927748817528e3866d9cafa115423cd8e10599c699202f209599\ncontent_padding_addition=0-32\n" +
+			"rekey_after_time=110-130\nkeepalive_timeout=9-11\nmax_handshake_attempts=18-20\nrandom_trailers=true\ndisable_cookies=true\n",
+		quick: "Jc = 3\nJmin = 64\nJmax = 128\nS1 = 24\nS2 = 40\nS3 = 16\nS4 = 12\nH1 = 1000000-1999999\nH2 = 2000000-2999999\nH3 = 3000000-3999999\nH4 = 4000000-4999999\n" +
+			"HeaderProtectionKey = K3WHZQamkndIgXUo44ZtnK+hFUI82OEFmcaZIC8glZk=\nContentPaddingAddition = 0-32\n" +
+			"RekeyAfterTime = 110-130\nKeepaliveTimeout = 9-11\nMaxHandshakeAttempts = 18-20\nRandomTrailers = true\nDisableCookies = true\n",
+	},
 }
 
 func key() (priv, pub [32]byte) {
@@ -54,7 +66,12 @@ func key() (priv, pub [32]byte) {
 }
 
 func main() {
-	kind := flag.String("preset", "awg1", "wg, awg1 or awg2")
+	kind := flag.String("preset", "awg1", "wg, awg1, awg2 or awg3")
+	tunName := flag.String("tun", "", "serve this new network interface instead of the built-in services")
+	subnet := flag.String("net", "10.9.0", "first three bytes of the tunnel network")
+	listen := flag.Int("port", 0, "UDP port to listen on (0 = any)")
+	host := flag.String("host", "127.0.0.1", "server address written to the client config")
+	dns := flag.String("dns", "", "DNS servers of the client config (default: the server)")
 	flag.Parse()
 	p, ok := presets[*kind]
 	if !ok {
@@ -62,30 +79,57 @@ func main() {
 	}
 	sPriv, sPub := key()
 	cPriv, cPub := key()
-
-	udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		log.Fatal(err)
+	gateway := *subnet + ".1"
+	if *dns == "" {
+		*dns = gateway
 	}
-	port := udp.LocalAddr().(*net.UDPAddr).Port
-	udp.Close()
 
-	tunDev, tnet, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.1")}, nil, 1420)
+	port := *listen
+	if port == 0 {
+		udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			log.Fatal(err)
+		}
+		port = udp.LocalAddr().(*net.UDPAddr).Port
+		udp.Close()
+	}
+
+	var tunDev tun.Device
+	var tnet *netstack.Net
+	var err error
+	if *tunName != "" {
+		tunDev, err = tun.CreateTUN(*tunName, 1420)
+	} else {
+		tunDev, tnet, err = netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(gateway)}, nil, 1420)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
 	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "server: "))
 	defer dev.Close()
-	cfg := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=10.9.0.2/32\n",
-		hex.EncodeToString(sPriv[:]), port, p.uapi, hex.EncodeToString(cPub[:]))
+	cfg := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=%s.2/32\n",
+		hex.EncodeToString(sPriv[:]), port, p.uapi, hex.EncodeToString(cPub[:]), *subnet)
 	if err := dev.IpcSet(cfg); err != nil {
 		log.Fatal(err)
 	}
 	if err := dev.Up(); err != nil {
 		log.Fatal(err)
 	}
+	if tnet != nil {
+		serve(tnet, net.ParseIP(gateway))
+	}
 
-	ln, err := tnet.ListenTCP(&net.TCPAddr{IP: net.IPv4(10, 9, 0, 1), Port: 80})
+	b64 := base64.StdEncoding.EncodeToString
+	fmt.Printf("[Interface]\nPrivateKey = %s\nAddress = %s.2/32\nDNS = %s\n%s\n[Peer]\nPublicKey = %s\nEndpoint = %s:%d\nAllowedIPs = 0.0.0.0/0\n",
+		b64(cPriv[:]), *subnet, *dns, p.quick, b64(sPub[:]), *host, port)
+	fmt.Println("# ready")
+	os.Stdout.Sync()
+	io.Copy(io.Discard, os.Stdin)
+}
+
+// serve answers HTTP on port 80 and echoes UDP on 7770 inside the tunnel.
+func serve(tnet *netstack.Net, ip net.IP) {
+	ln, err := tnet.ListenTCP(&net.TCPAddr{IP: ip, Port: 80})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -96,7 +140,7 @@ func main() {
 		}
 		io.WriteString(w, "hello through awg")
 	}))
-	uc, err := tnet.ListenUDP(&net.UDPAddr{IP: net.IPv4(10, 9, 0, 1), Port: 7770})
+	uc, err := tnet.ListenUDP(&net.UDPAddr{IP: ip, Port: 7770})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -110,11 +154,4 @@ func main() {
 			uc.WriteTo(buf[:n], from)
 		}
 	}()
-
-	b64 := base64.StdEncoding.EncodeToString
-	fmt.Printf("[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\nDNS = 10.9.0.1\n%s\n[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 0.0.0.0/0\n",
-		b64(cPriv[:]), p.quick, b64(sPub[:]), port)
-	fmt.Println("# ready")
-	os.Stdout.Sync()
-	io.Copy(io.Discard, os.Stdin)
 }

@@ -117,6 +117,8 @@
     <string name="import_text">Enter text</string>
     <string name="import_text_hint">Config text or vpn:// key</string>
     <string name="clipboard_empty">The clipboard is empty.</string>
+    <string name="link_confirm">A link wants to add configs to this app. Only continue if you trust where it came from.</string>
+    <string name="link_add">Add</string>
     <string name="import_nothing">No config was found.</string>
     <string name="import_result">%1$d configs added</string>
     <string name="import_result_skipped">%1$d added, %2$d skipped</string>

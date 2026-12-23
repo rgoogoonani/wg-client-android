@@ -345,11 +345,11 @@ fun TextDialog(
 }
 
 @Composable
-fun ConfirmDialog(text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(text: String, confirm: String, onDismiss: () -> Unit, destructive: Boolean = true, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         text = { Text(text) },
-        confirmButton = { TextButton(onConfirm) { Text(confirm, color = Brand.Error) } },
+        confirmButton = { TextButton(onConfirm) { Text(confirm, color = if (destructive) Brand.Error else Color.Unspecified) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -105,34 +105,31 @@ class ConfigStore(private val db: Db) {
         }
     }
 
-    /** Replaces a subscription's configs, keeping usage history for names that stay. */
+    /**
+     * Replaces a subscription's configs. One that is still there keeps its row
+     * and with it its usage, cap and favorite mark: found by its content first
+     * (the user may have renamed it), then by its name (new keys).
+     */
     suspend fun replaceSubscriptionConfigs(subscriptionId: Long, fresh: List<ImportedConfig>) = withContext(Dispatchers.IO) {
         db.write {
-            val existing = rawQuery("SELECT id, name FROM configs WHERE subscription_id = ?", arrayOf(subscriptionId.toString()))
-                .mapAll { it.getLong(0) to it.getString(1) }.toMap()
-            val byName = existing.entries.associate { (id, name) -> name to id }
-            val keep = HashSet<Long>()
+            val left = rawQuery("SELECT id, name, body FROM configs WHERE subscription_id = ? ORDER BY sort, id", arrayOf(subscriptionId.toString()))
+                .mapAll { Triple(it.getLong(0), it.getString(1), it.getString(2)) }.toMutableList()
+            val ids = arrayOfNulls<Long>(fresh.size)
+            fresh.forEachIndexed { i, c -> left.firstOrNull { it.third == c.text }?.let { ids[i] = it.first; left -= it } }
+            fresh.forEachIndexed { i, c -> if (ids[i] == null) left.firstOrNull { it.second == c.name }?.let { ids[i] = it.first; left -= it } }
             val now = System.currentTimeMillis()
             fresh.forEachIndexed { i, c ->
-                val id = byName[c.name]
-                if (id != null) {
-                    keep += id
-                    update(
-                        "configs",
-                        values("protocol" to c.protocol.id, "body" to c.text, "username" to c.username, "password" to c.password),
-                        "id = ?", arrayOf(id.toString())
-                    )
-                } else {
-                    insertOrThrow(
-                        "configs", null,
-                        values(
-                            "name" to c.name, "protocol" to c.protocol.id, "body" to c.text, "username" to c.username,
-                            "password" to c.password, "created" to now, "sort" to 100000 + i, "subscription_id" to subscriptionId,
-                        )
-                    )
-                }
+                val content = arrayOf("protocol" to c.protocol.id, "body" to c.text)
+                // A login typed into the app stays when the subscription brings none.
+                val login = if (c.username == null) emptyArray() else arrayOf("username" to c.username, "password" to c.password)
+                val id = ids[i]
+                if (id != null) update("configs", values(*content, *login), "id = ?", arrayOf(id.toString()))
+                else insertOrThrow(
+                    "configs", null,
+                    values("name" to c.name, *content, *login, "created" to now, "sort" to 100000 + i, "subscription_id" to subscriptionId)
+                )
             }
-            (existing.keys - keep).forEach { delete("configs", "id = ?", arrayOf(it.toString())) }
+            left.forEach { delete("configs", "id = ?", arrayOf(it.first.toString())) }
         }
     }
 

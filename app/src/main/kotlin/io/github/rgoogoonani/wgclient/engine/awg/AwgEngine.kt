@@ -24,7 +24,7 @@ class AwgEngine(private val name: String, private val config: WgConfig) : Tunnel
         if (!AwgNative.loaded) throw EngineException(EngineError.ENGINE_MISSING)
         val resolved = ArrayList<IpAddress>()
         val uapi = try {
-            WgUapi.toUapi(config) { h -> (IpAddress.parse(h) ?: host.resolve(h))?.also { resolved += it } }
+            WgUapi.toUapi(config) { h -> (IpAddress.parse(h) ?: host.resolve(h).firstOrNull())?.also { resolved += it } }
         } catch (e: WgUapi.UnresolvedEndpointException) {
             throw EngineException(EngineError.DNS, e.host)
         }
@@ -54,8 +54,12 @@ class AwgEngine(private val name: String, private val config: WgConfig) : Tunnel
     override fun traffic(): Traffic? {
         val h = handle
         if (h < 0) return null
-        val stats = WgUapi.parseStats(AwgNative.config(h) ?: return null)
-        return Traffic(stats.sumOf { it.rxBytes }, stats.sumOf { it.txBytes }, stats.maxOfOrNull { it.lastHandshakeMillis } ?: 0)
+        val dump = AwgNative.config(h) ?: return null
+        val stats = WgUapi.parseStats(dump)
+        return Traffic(
+            stats.sumOf { it.rxBytes }, stats.sumOf { it.txBytes }, stats.maxOfOrNull { it.lastHandshakeMillis } ?: 0,
+            WgUapi.unansweredHandshakes(dump), stats.size,
+        )
     }
 
     override fun networkChanged() {

@@ -3,6 +3,7 @@ package io.github.rgoogoonani.wgclient.quality
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.PowerManager
 import androidx.annotation.VisibleForTesting
 import io.github.rgoogoonani.wgclient.core.config.Protocol
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnProfile
@@ -82,7 +83,10 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
     /** Ping to the VPN server (or the game in gaming mode) for the notification. */
     fun latestVpnPing(): Double? {
         val s = _state.value
-        return (s.hops[Hop.GAME] ?: s.hops[Hop.VPN_SERVER])?.stats?.takeIf { it.received > 0 }?.medianMs
+        val hop = s.hops[Hop.GAME] ?: s.hops[Hop.VPN_SERVER] ?: return null
+        // A median of old samples would hide that nothing answers any more.
+        if (hop.samples.takeLast(SILENT_SAMPLES).all { it == null }) return null
+        return hop.stats.medianMs
     }
 
     /**
@@ -122,6 +126,12 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
         _state.value = state
     }
 
+    /** Like [update], unless the monitor was stopped a moment ago. */
+    @Synchronized
+    private fun renew(t: MonitorTargets) {
+        if (job != null) restart(t)
+    }
+
     private fun restart(t: MonitorTargets) {
         job?.cancel()
         if (!sampling) return
@@ -153,12 +163,26 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
                 publish(hops, windows, probes, remote)
             }
             val interval = if (fullNow) 1000L else 5000L
+            val power = context.getSystemService(PowerManager::class.java)
+            val network = underlyingNetwork()
             var seq = 0
             while (isActive) {
+                // Nobody sees the notification's ping while the screen is off; measuring would only keep the radio awake.
+                if (!fullNow && !power.isInteractive) {
+                    delay(interval)
+                    continue
+                }
                 seq++
+                if (underlyingNetwork().let { it != null && it != network }) {
+                    // Wi-Fi to mobile data or back: other router, other way to the server.
+                    renew(t)
+                    return@launch
+                }
                 for (hop in hops) {
-                    val p = probes[hop] ?: continue
-                    launch { windows[hop]!!.add(sample(p, seq)) }
+                    val p = probes[hop]
+                    if (p != null) launch { windows[hop]!!.add(sample(p, seq)) }
+                    // It may have been down only while the screen opened.
+                    else if (seq % RETRY_EVERY == 0) discover(hop, t)?.let { probes[hop] = it }
                 }
                 delay(interval)
                 publish(hops, windows, probes, remote)
@@ -239,12 +263,18 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
 
     private fun underlyingNetwork(): android.net.Network? {
         val cm = context.getSystemService(ConnectivityManager::class.java)
+        // Without a VPN it is simply the active one; under a VPN prefer what Android would
+        // use, because Wi-Fi and mobile data are often both up.
         @Suppress("DEPRECATION")
-        return cm.allNetworks.firstOrNull { n ->
-            cm.getNetworkCapabilities(n)?.let {
-                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            } == true
-        }
+        return cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
+            .filter { (_, c) -> c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }
+            .minByOrNull { (_, c) ->
+                (if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 0 else 10) + when {
+                    c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 0
+                    c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 1
+                    else -> 2
+                }
+            }?.first
     }
 
     private fun isOnWifi(): Boolean {
@@ -267,6 +297,8 @@ class LineMonitor(private val context: Context, private val iranRanges: () -> Li
         const val IRAN_ICMP = "178.22.122.100"
         const val IRAN_TCP_HOST = "www.aparat.com"
         const val ABROAD_REF = "1.1.1.1"
+        private const val SILENT_SAMPLES = 4
+        private const val RETRY_EVERY = 20
 
         fun gatewayFor(c: VpnConfig?): IpAddress? {
             if (c == null || c.protocol == Protocol.OPENVPN) return null

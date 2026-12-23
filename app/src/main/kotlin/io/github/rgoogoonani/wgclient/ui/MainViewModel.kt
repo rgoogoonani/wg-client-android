@@ -85,15 +85,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = viewModelScope.launch { g.settings.update(f) }
 
+    /** The config to connect to once Android's questions are answered; the window may be recreated meanwhile. */
+    var pendingConnect: Long? = null
+    var askedForNotifications = false
+
     fun connect(configId: Long? = null) = g.vpn.connect(ctx, configId)
     fun disconnect() = g.vpn.disconnect(ctx)
+
+    /** Everyday/Gaming: a running connection moves over, since the apps inside the VPN differ. */
+    fun setMode(mode: UsageMode) = viewModelScope.launch {
+        g.settings.update { it.copy(mode = mode) }
+        val st = status.value
+        if (st is VpnStatus.Connected && st.mode != mode) connect(st.config.id)
+    }
 
     fun select(configId: Long) = updateSettings { it.copy(selectedConfigId = configId) }
 
     // --- configs
 
     fun importUris(uris: List<Uri>) = viewModelScope.launch { report(g.importer.importUris(uris)) }
-    fun importText(text: String, source: String) = viewModelScope.launch { report(g.importer.importText(text, source)) }
+    fun importText(text: String, source: String) {
+        val url = text.trim()
+        // A subscription link, pasted or scanned like any other config.
+        if (Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(url)) addSubscription(url)
+        else viewModelScope.launch { report(g.importer.importText(text, source)) }
+    }
+
+    /** A vpn:// or wgclient:// link another app or a web page opened; imported once the user agrees. */
+    private val _link = MutableStateFlow<String?>(null)
+    val link: StateFlow<String?> = _link.asStateFlow()
+
+    fun offerLink(content: String) {
+        _link.value = content
+    }
+
+    fun answerLink(accept: Boolean) {
+        val content = _link.value ?: return
+        _link.value = null
+        if (accept) importText(content, "link")
+    }
 
     fun addSubscription(url: String) = viewModelScope.launch {
         runCatching { g.importer.fetchSubscription(url) }
@@ -136,6 +166,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         g.configs.delete(ids)
     }
 
+    /** The config whose tunnel is really up; while (re)connecting there is nothing to measure through. */
+    private fun connectedId() = (status.value as? VpnStatus.Connected)?.config?.id
+
     // --- general quality test (drives smart connect)
 
     fun testAll() {
@@ -145,7 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         testJob = viewModelScope.launch {
             _testing.value = TestProgress(0, list.size)
             var done = 0
-            g.tester.testAll(list, g.tester.internetTargets, status.value.activeConfig?.id, withDelay = true) { c, r ->
+            g.tester.testAll(list, g.tester.internetTargets, connectedId(), withDelay = true) { c, r ->
                 g.configs.saveTest(c.id, Tester.summarize(r))
                 done++
                 _testing.value = TestProgress(done, list.size)
@@ -181,7 +214,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val results = ArrayList<ConfigGameResult<VpnConfig>>()
             _gameTest.value = GameTestState(game.id, region.id, true, 0, list.size, emptyList())
             val targets = region.targets.map { it.toMeasure() }
-            g.tester.testAll(list, targets, status.value.activeConfig?.id, withDelay = false) { c, r ->
+            g.tester.testAll(list, targets, connectedId(), withDelay = false) { c, r ->
                 val res = if (r.targets.isEmpty()) ConfigGameResult(c, null, r.errorKind ?: r.error)
                 else ConfigGameResult(c, RegionResult(region, r.targets), r.error)
                 synchronized(results) { results += res }
@@ -241,7 +274,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- subscriptions
 
-    fun deleteSubscription(id: Long) = viewModelScope.launch { g.configs.deleteSubscription(id, withConfigs = true) }
+    fun deleteSubscription(id: Long) = viewModelScope.launch {
+        if (status.value.activeConfig?.subscriptionId == id) disconnect()
+        g.configs.deleteSubscription(id, withConfigs = true)
+    }
 
     // --- backup
 

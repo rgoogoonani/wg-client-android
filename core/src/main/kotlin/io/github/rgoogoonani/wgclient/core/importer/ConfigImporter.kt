@@ -241,6 +241,11 @@ class ConfigImporter(existingNames: Collection<String> = emptyList()) {
 
     private fun parseConfigText(text: String, name: String, source: String, resolver: (String) -> ByteArray?): ImportReport {
         if (WgParser.looksLikeWg(text) || text.contains("[Interface]", ignoreCase = true)) {
+            val parts = splitWg(text)
+            if (parts.size > 1) {
+                return parts.mapIndexed { i, (label, part) -> parseConfigText(part, label ?: name, "$source#${i + 1}", resolver) }
+                    .reduce(ImportReport::plus)
+            }
             val res = WgParser.parse(text)
             val cfg = res.config
                 ?: return ImportReport(emptyList(), listOf(SkippedFile(source, SkippedFile.Reason.INVALID_CONFIG, res.errors.joinToString("; "))))
@@ -264,6 +269,31 @@ class ConfigImporter(existingNames: Collection<String> = emptyList()) {
             }
         }
         return ImportReport(emptyList(), listOf(SkippedFile(source, SkippedFile.Reason.UNSUPPORTED_TYPE)))
+    }
+
+    /**
+     * Subscriptions and chat messages often hold several WireGuard configs in
+     * one text. Splits them at each [Interface]; a comment right above (or a
+     * "# Name = x" line) names the config.
+     */
+    private fun splitWg(text: String): List<Pair<String?, String>> {
+        val lines = text.lines()
+        val header = Regex("(?i)\\s*\\[interface]\\s*(#.*)?")
+        fun comment(l: String) = l.trimStart().firstOrNull().let { it == '#' || it == ';' }
+        val starts = lines.indices.filter { header.matches(lines[it]) }.map { i ->
+            var s = i
+            while (s > 0 && comment(lines[s - 1])) s--
+            s
+        }
+        if (starts.size < 2) return listOf(null to text)
+        return starts.mapIndexed { n, from ->
+            val part = lines.subList(from, starts.getOrElse(n + 1) { lines.size })
+            val notes = part.filter(::comment).map { it.trim().trimStart('#', ';').trim() }
+            val named = notes.firstNotNullOfOrNull { Regex("(?i)name\\s*[=:]\\s*(.+)").matchEntire(it)?.groupValues?.get(1) }
+            val above = part.takeWhile(::comment).lastOrNull()?.trim()?.trimStart('#', ';')?.trim()
+            val label = (named ?: above)?.takeIf { it.isNotBlank() && it.length <= 64 && '=' !in it }
+            label to part.joinToString("\n")
+        }
     }
 
     /**

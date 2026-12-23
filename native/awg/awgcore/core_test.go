@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -536,4 +537,165 @@ func TestSampleMethodsAndBypassProtect(t *testing.T) {
 	if r := Sample(SampleRequest{Host: "127.0.0.1", Method: "tcp", Port: open, BypassVPN: false, TimeoutMs: 500}); r.RttMs < 0 {
 		t.Fatalf("system sample must not need protect: %+v", r)
 	}
+}
+
+// Without PersistentKeepalive and without any traffic the tunnel must still
+// shake hands, or connecting on an idle phone looks like a dead server.
+func TestHandshakeWithoutTraffic(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	port := startServer(t, "", server, client)
+	tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.2")}, nil, 1280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := strings.Replace(clientSettings("", client, server, port), "persistent_keepalive_interval=25\n", "", 1)
+	h, err := TurnOn("idle", tunDev, nil, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer TurnOff(h)
+	stats := func() PeerStats {
+		dump, err := GetConfig(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ParseStats(dump)[0]
+	}
+	for end := time.Now().Add(3 * time.Second); stats().LastHandshakeSec == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no handshake without traffic")
+		}
+	}
+	// An idle tunnel to a living server is not a dead one.
+	if dump, _ := GetConfig(h); !strings.HasSuffix(dump, "unanswered_handshakes=0\n") {
+		t.Fatalf("unexpected end of the dump: %q", dump[max(0, len(dump)-60):])
+	}
+	// After a network change the server must hear from the new socket.
+	before := stats().TxBytes
+	if err := BindUpdate(h); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); stats().TxBytes == before; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("nothing sent after the network change")
+		}
+	}
+}
+
+// A server that does not answer shows up as handshakes without a response.
+func TestUnansweredHandshakes(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.2")}, nil, 1280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := TurnOn("dead", tunDev, nil, clientSettings("", client, server, silent.LocalAddr().(*net.UDPAddr).Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer TurnOff(h)
+	for end := time.Now().Add(9 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		dump, err := GetConfig(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(dump, "unanswered_handshakes=1\n") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the unanswered handshake was not counted")
+		}
+	}
+	if err := BindUpdate(h); err != nil {
+		t.Fatal(err)
+	}
+	if dump, _ := GetConfig(h); !strings.HasSuffix(dump, "unanswered_handshakes=0\n") {
+		t.Fatal("a new network starts from zero")
+	}
+}
+
+// When only the way to the server is blocked, the server keeps asking for a
+// handshake and never hears the answer.
+func TestServerThatHearsNothing(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	listen := func() net.PacketConn {
+		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	// The two sides talk through these; what the client sends is dropped while blocked.
+	atServer, atClient := listen(), listen()
+	clientAddr := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: freeUDPPort(t)}
+	var serverAddr atomic.Pointer[net.UDPAddr]
+	var blocked atomic.Bool
+	blocked.Store(true)
+	go func() {
+		buf := make([]byte, 2000)
+		for {
+			n, from, err := atServer.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			serverAddr.Store(from.(*net.UDPAddr))
+			atClient.WriteTo(buf[:n], clientAddr)
+		}
+	}()
+	go func() {
+		buf := make([]byte, 2000)
+		for {
+			n, _, err := atClient.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if to := serverAddr.Load(); to != nil && !blocked.Load() {
+				atServer.WriteTo(buf[:n], to)
+			}
+		}
+	}()
+	start := func(name, ip, settings string) int32 {
+		tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(ip)}, nil, 1280)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := TurnOn(name, tunDev, nil, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { TurnOff(h) })
+		return h
+	}
+	// The client has no endpoint, so every handshake is the server's.
+	h := start("client", "10.9.0.2", fmt.Sprintf("private_key=%s\nlisten_port=%d\nreplace_peers=true\npublic_key=%s\nallowed_ip=0.0.0.0/0\n",
+		client.priv, clientAddr.Port, server.pub))
+	start("server", "10.9.0.1", clientSettings("", server, client, atServer.LocalAddr().(*net.UDPAddr).Port))
+	await := func(what string, seconds int, ok func(dump string) bool) {
+		t.Helper()
+		for end := time.Now().Add(time.Duration(seconds) * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			dump, err := GetConfig(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok(dump) {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%s:\n%s", what, dump)
+			}
+		}
+	}
+	await("the server's second attempt was not counted", 9, func(dump string) bool {
+		return strings.HasSuffix(dump, "unanswered_handshakes=2\n")
+	})
+	blocked.Store(false)
+	await("a handshake that succeeds starts from zero", 9, func(dump string) bool {
+		return ParseStats(dump)[0].LastHandshakeSec > 0 && strings.HasSuffix(dump, "unanswered_handshakes=0\n")
+	})
 }

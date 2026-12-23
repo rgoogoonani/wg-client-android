@@ -47,7 +47,11 @@ class VpnController {
     private val _live = MutableStateFlow(LiveStats())
     val live: StateFlow<LiveStats> = _live.asStateFlow()
 
+    /** Asked to connect, but the service has not answered yet: a disconnect must reach it all the same. */
+    @Volatile private var starting = false
+
     internal fun set(s: VpnStatus) {
+        starting = false
         _status.value = s
     }
 
@@ -58,14 +62,17 @@ class VpnController {
     /** Non-null when the user must first grant VPN permission (launch it for result). */
     fun permissionIntent(context: Context): Intent? = VpnService.prepare(context)
 
-    fun connect(context: Context, configId: Long? = null) {
+    /** [unattended]: nobody is watching (boot, app update), so keep trying until it works. */
+    fun connect(context: Context, configId: Long? = null, unattended: Boolean = false) {
         val i = Intent(context, TunnelService::class.java).setAction(TunnelService.ACTION_CONNECT)
         if (configId != null) i.putExtra(TunnelService.EXTRA_CONFIG, configId)
+        if (unattended) i.putExtra(TunnelService.EXTRA_UNATTENDED, true)
+        starting = true
         ContextCompat.startForegroundService(context, i)
     }
 
     fun disconnect(context: Context) {
-        if (!status.value.isActive && status.value !is VpnStatus.Failed) return
+        if (!status.value.isActive && status.value !is VpnStatus.Failed && !starting) return
         context.startService(Intent(context, TunnelService::class.java).setAction(TunnelService.ACTION_DISCONNECT))
     }
 
@@ -76,15 +83,17 @@ class VpnController {
 object ConnectPlanner {
     /** Tested within this window counts for smart connect. */
     private const val FRESH_MS = 6 * 3_600_000L
+    private const val UNKNOWN = 1e9
 
     fun order(configs: List<VpnConfig>, settings: AppSettings, requested: Long?, now: Long = System.currentTimeMillis()): List<VpnConfig> {
         if (configs.isEmpty()) return emptyList()
         val first = requested?.let { id -> configs.firstOrNull { it.id == id } }
             ?: if (settings.smartConnect) null else settings.selectedConfigId?.let { id -> configs.firstOrNull { it.id == id } }
+        // Tested ones by score, then the unknown ones; those that just failed come last.
         val ranked = configs.sortedWith(
             compareBy<VpnConfig> { c ->
                 val t = c.lastTest
-                if (t != null && t.ok && now - t.at < FRESH_MS) t.score else Double.MAX_VALUE
+                if (t == null || now - t.at !in 0..FRESH_MS) UNKNOWN else if (t.ok) t.score else Double.MAX_VALUE
             }.thenBy { if (it.id == settings.selectedConfigId) 0 else 1 }
                 .thenByDescending { it.favorite }
                 .thenBy { it.sort }

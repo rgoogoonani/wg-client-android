@@ -162,4 +162,18 @@ class ImporterTest {
         assertEquals("b (2)", imp.uniqueName("b"))
         assertEquals("Config", imp.uniqueName("   "))
     }
+
+    @Test
+    fun severalConfigsInOneText() {
+        val text = "# Germany\n${TestData.plainWg}\n\n# Name = France 1\n${TestData.awg10}\n${TestData.plainWg}"
+        val r = ConfigImporter().importText(text, "Config", "subscription")
+        assertEquals(emptyList(), r.skipped)
+        assertEquals(listOf("Germany", "France 1", "Config"), r.imported.map { it.name })
+        assertEquals(listOf(Protocol.WIREGUARD, Protocol.AMNEZIAWG, Protocol.WIREGUARD), r.imported.map { it.protocol })
+        assertTrue(r.imported.all { Regex("(?i)\\[interface]").findAll(it.text).count() == 1 })
+        // One broken config does not take the others with it.
+        val broken = ConfigImporter().importText(text + "\n[Interface]\nPrivateKey = nonsense\n", "Config", "subscription")
+        assertEquals(3, broken.imported.size)
+        assertEquals(1, broken.skipped.size)
+    }
 }

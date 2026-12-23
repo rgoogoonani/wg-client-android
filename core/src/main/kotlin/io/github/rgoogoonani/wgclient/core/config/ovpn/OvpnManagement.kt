@@ -15,6 +15,8 @@ object OvpnManagement {
     sealed class Event {
         data class Info(val text: String) : Event()
         data class Hold(val text: String) : Event()
+        /** OpenVPN is about to connect to this server and waits for a `remote` answer. */
+        data class Remote(val host: String, val port: String, val proto: String) : Event()
         /** username/password requested; [staticChallenge] is the prompt for 2FA, if any. */
         data class NeedUserPass(val staticChallenge: String?, val echoResponse: Boolean) : Event()
         data object NeedPrivateKeyPassword : Event()
@@ -33,6 +35,10 @@ object OvpnManagement {
         when {
             l.startsWith(">INFO:") -> return Event.Info(l.substring(6))
             l.startsWith(">HOLD:") -> return Event.Hold(l.substring(6))
+            l.startsWith(">REMOTE:") -> {
+                val p = l.substring(8).split(',')
+                return Event.Remote(p[0], p.getOrElse(1) { "" }, p.getOrElse(2) { "" })
+            }
             l.startsWith(">BYTECOUNT:") -> {
                 val p = l.substring(11).split(',')
                 return Event.ByteCount(p.getOrNull(0)?.toLongOrNull() ?: 0, p.getOrNull(1)?.toLongOrNull() ?: 0)
@@ -100,14 +106,22 @@ object OvpnManagement {
 
     fun cmdNeedOk(type: String, answer: String) = "needok ${quoteArg(type)} $answer"
 
+    /** Answers a [Event.Remote]: connect to [address] instead of looking the name up, or as it is when null. */
+    fun cmdRemote(address: IpAddress?, port: String) = if (address == null) "remote ACCEPT" else "remote MOD $address $port"
+
     /** Startup commands issued once the management connection is up. */
     val STARTUP_COMMANDS = listOf("version 5", "log on all", "state on", "bytecount 1", "hold release")
+
+    /** With several servers, how long to try each one (OpenVPN's own default is 2 minutes). */
+    const val SECONDS_PER_REMOTE = 8
 
     /**
      * Appends the runtime directives that hand control to the app.
      * [socketPath] is the unix socket the app listens on.
      */
     fun runtimeConfig(profile: OvpnProfile, socketPath: String, guiVersion: String): String = buildString {
+        // First, because <connection> blocks only inherit what stands before them.
+        if (profile.remotes.size > 1 && !profile.hasConnectTimeout) append("connect-timeout $SECONDS_PER_REMOTE\n")
         append(profile.text)
         if (!endsWith("\n")) append('\n')
         append("# --- added by Green Ping Client ---\n")
@@ -115,6 +129,7 @@ object OvpnManagement {
         append("management-client\n")
         append("management-query-passwords\n")
         append("management-hold\n")
+        if (!profile.usesProxy) append("management-query-remote\n")
         append("ifconfig-nowarn\n")
         append("setenv IV_GUI_VER ").append(OvpnParser.quote(guiVersion)).append('\n')
     }

@@ -12,14 +12,24 @@ interface TunHost {
     /** Excludes a socket from the VPN. */
     fun protect(fd: Int): Boolean
 
-    /** Resolves a host name outside the VPN (the server must never be looked up through itself). */
-    fun resolve(host: String): IpAddress?
+    /**
+     * Resolves a host name outside the VPN (the server must never be looked up
+     * through itself); IPv4 first, empty when it fails.
+     */
+    fun resolve(host: String): List<IpAddress>
 
     fun log(line: String)
 }
 
 
-data class Traffic(val rxBytes: Long, val txBytes: Long, val lastHandshakeMillis: Long)
+data class Traffic(
+    val rxBytes: Long,
+    val txBytes: Long,
+    val lastHandshakeMillis: Long,
+    /** WireGuard: handshakes in a row the server did not answer. */
+    val unansweredHandshakes: Int = 0,
+    val peers: Int = 1,
+)
 
 sealed class EngineState {
     data object Connecting : EngineState()

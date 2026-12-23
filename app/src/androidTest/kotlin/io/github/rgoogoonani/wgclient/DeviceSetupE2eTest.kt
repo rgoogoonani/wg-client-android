@@ -1,0 +1,23 @@
+package io.github.rgoogoonani.wgclient
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Leaves the app ready for e2e/device.sh, which restarts the phone, updates and kills the app. */
+@RunWith(AndroidJUnit4::class)
+class DeviceSetupE2eTest : E2eBase() {
+    override val keepsData get() = true
+
+    @Test
+    fun connectAtStartup() {
+        val c = add(config("wg"), "boot")
+        settings { it.copy(connectOnBoot = true, smartConnect = false, selectedConfigId = c.id) }
+    }
+
+    @Test
+    fun alwaysOnOnly() {
+        val c = add(config("ovpn-udp"), "always on")
+        settings { it.copy(connectOnBoot = false, smartConnect = false, selectedConfigId = c.id) }
+    }
+}

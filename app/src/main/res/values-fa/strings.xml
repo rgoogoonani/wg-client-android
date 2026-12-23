@@ -106,6 +106,8 @@
     <string name="import_text">وارد کردن متن</string>
     <string name="import_text_hint">متن کانفیگ یا کلید vpn://</string>
     <string name="clipboard_empty">کلیپ‌بورد خالی است.</string>
+    <string name="link_confirm">یک لینک می‌خواهد کانفیگ به برنامه اضافه کند. فقط اگر به فرستنده اعتماد دارید ادامه دهید.</string>
+    <string name="link_add">اضافه کن</string>
     <string name="import_nothing">کانفیگی پیدا نشد.</string>
     <string name="import_result">%1$d کانفیگ اضافه شد</string>
     <string name="import_result_skipped">%1$d کانفیگ اضافه شد، %2$d مورد رد شد</string>

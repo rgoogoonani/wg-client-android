@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.data.ThemeMode
 import io.github.rgoogoonani.wgclient.ui.qr.Qr
 import io.github.rgoogoonani.wgclient.ui.theme.WgTheme
+import io.github.rgoogoonani.wgclient.ui.theme.isDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,15 +54,15 @@ val LocalActions = staticCompositionLocalOf<UiActions> { error("UiActions not pr
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
 
-    private var pendingConnect: Long? = null
     private var cameraGranted: (() -> Unit)? = null
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == RESULT_OK) vm.connect(pendingConnect) else vm.say(R.string.error_permission)
-        pendingConnect = null
+        if (r.resultCode == RESULT_OK) vm.connect(vm.pendingConnect) else vm.say(R.string.error_permission)
+        vm.pendingConnect = null
     }
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Connecting goes on whatever the answer is. */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { askForVpn() }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) cameraGranted?.invoke() else vm.say(R.string.camera_denied)
@@ -116,15 +118,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            WgTheme(settings?.theme ?: ThemeMode.SYSTEM) {
+            val theme = settings?.theme ?: ThemeMode.SYSTEM
+            val dark = isDark(theme)
+            // The clock and the navigation buttons follow the app's theme, not the phone's.
+            LaunchedEffect(dark) {
+                val none = android.graphics.Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(none) else SystemBarStyle.light(none, none)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            WgTheme(theme) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalActions provides actions) {
                     AppRoot(vm)
                 }
@@ -144,8 +151,9 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return
                 when (data.scheme) {
-                    "vpn" -> vm.importText(data.toString(), "link")
-                    "wgclient" -> data.getQueryParameter("url")?.takeIf { it.startsWith("https://") }?.let(vm::addSubscription)
+                    // Any web page can open these, so the user is asked first.
+                    "vpn" -> vm.offerLink(data.toString())
+                    "wgclient" -> data.getQueryParameter("url")?.takeIf { it.startsWith("https://") }?.let(vm::offerLink)
                     else -> vm.importUris(listOf(data))
                 }
             }
@@ -163,16 +171,23 @@ class MainActivity : AppCompatActivity() {
         intent.action = null
     }
 
+    /** One question at a time: notifications (Android 13+), then the VPN, then connect. */
     private fun requestConnect(configId: Long?) {
-        if (Build.VERSION.SDK_INT >= 33 &&
+        vm.pendingConnect = configId
+        if (Build.VERSION.SDK_INT >= 33 && !vm.askedForNotifications &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            vm.askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else askForVpn()
+    }
+
+    private fun askForVpn() {
         val consent = vm.g.vpn.permissionIntent(this)
-        if (consent == null) vm.connect(configId)
-        else {
-            pendingConnect = configId
-            runCatching { vpnPermission.launch(consent) }.onFailure { vm.say(R.string.error_permission) }
-        }
+        if (consent == null) {
+            vm.connect(vm.pendingConnect)
+            vm.pendingConnect = null
+        } else runCatching { vpnPermission.launch(consent) }.onFailure { vm.say(R.string.error_permission) }
     }
 
     private fun clipboardText(): String? {

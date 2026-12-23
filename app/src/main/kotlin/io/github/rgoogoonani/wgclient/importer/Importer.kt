@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import io.github.rgoogoonani.wgclient.core.importer.ConfigImporter
 import io.github.rgoogoonani.wgclient.core.importer.ImportReport
 import io.github.rgoogoonani.wgclient.core.importer.NamedBytes
+import io.github.rgoogoonani.wgclient.core.importer.SkippedFile
 import io.github.rgoogoonani.wgclient.data.ConfigStore
 import io.github.rgoogoonani.wgclient.util.Http
 import io.github.rgoogoonani.wgclient.util.LogStore
@@ -17,6 +18,8 @@ import java.io.IOException
 class Importer(private val context: Context, private val store: ConfigStore, private val log: LogStore) {
 
     data class Outcome(val report: ImportReport, val savedIds: List<Long>)
+
+    private class TooLarge : IOException("file too large")
 
     private fun importer() = ConfigImporter(store.names())
 
@@ -34,7 +37,7 @@ class Importer(private val context: Context, private val store: ConfigStore, pri
                 val n = input.read(buf)
                 if (n < 0) break
                 out.write(buf, 0, n)
-                if (out.size() > max) throw IOException("file too large")
+                if (out.size() > max) throw TooLarge()
             }
             return out.toByteArray()
         } ?: throw IOException("cannot open $uri")
@@ -45,17 +48,21 @@ class Importer(private val context: Context, private val store: ConfigStore, pri
         val imp = importer()
         val reports = ArrayList<ImportReport>()
         val loose = ArrayList<NamedBytes>()
+        val unread = ArrayList<SkippedFile>()
         for (uri in uris) {
             val name = displayName(uri)
             try {
                 val bytes = readLimited(uri, ConfigImporter.MAX_TOTAL_BYTES)
                 if (name.endsWith(".zip", true) || isZip(bytes)) reports += imp.importZip(bytes, name)
                 else loose += NamedBytes(name, bytes)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Too large, gone, or (SecurityException) no longer shared with this app.
                 log.add("import", "$name: ${e.message}")
+                unread += SkippedFile(name, if (e is TooLarge) SkippedFile.Reason.TOO_LARGE else SkippedFile.Reason.UNSUPPORTED_TYPE, e.message)
             }
         }
         if (loose.isNotEmpty()) reports += imp.importFiles(loose)
+        reports += ImportReport(emptyList(), unread)
         save(merge(reports))
     }
 
@@ -67,15 +74,17 @@ class Importer(private val context: Context, private val store: ConfigStore, pri
     suspend fun fetchSubscription(url: String): ImportReport = withContext(Dispatchers.IO) {
         val bytes = Http.getBytes(url, maxBytes = ConfigImporter.MAX_TOTAL_BYTES.toInt())
         val text = decodeSubscription(bytes)
-        if (isZip(bytes)) importer().importZip(bytes, "subscription.zip")
-        else ConfigImporter(emptyList()).importText(text, "Config", "subscription")
+        // Names only have to differ within the subscription: compared with the saved
+        // configs, every refresh would find its own names taken and rename them.
+        if (isZip(bytes)) ConfigImporter().importZip(bytes, "subscription.zip")
+        else ConfigImporter().importText(text, "Config", "subscription")
     }
 
     private fun decodeSubscription(bytes: ByteArray): String {
         val text = String(bytes, Charsets.UTF_8).trim()
-        if (text.contains("[Interface]") || text.contains("vpn://") || text.contains("client")) return text
-        // Many panels serve the list base64-encoded.
-        return runCatching { String(java.util.Base64.getMimeDecoder().decode(text), Charsets.UTF_8) }.getOrDefault(text)
+        if (text.contains("[Interface]", ignoreCase = true) || text.contains("vpn://") || text.contains("client")) return text
+        // Many panels serve the list base64-encoded, some with the URL alphabet.
+        return runCatching { String(java.util.Base64.getMimeDecoder().decode(text.replace('-', '+').replace('_', '/')), Charsets.UTF_8) }.getOrDefault(text)
     }
 
     private fun isZip(b: ByteArray) = b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte()
