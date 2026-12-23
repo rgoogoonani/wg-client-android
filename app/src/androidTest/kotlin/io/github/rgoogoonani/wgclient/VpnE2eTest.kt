@@ -89,7 +89,8 @@ class VpnE2eTest : E2eBase() {
         }
         assertEquals(EngineError.NEEDS_CREDENTIALS, failure())
         with("reza", "wrong")(c)
-        assertEquals(EngineError.AUTH, failure())
+        // More than once: OpenVPN exits right after it said why.
+        repeat(5) { assertEquals(EngineError.AUTH, failure()) }
         // Quotes, spaces and backslashes survive the management protocol.
         with("reza", "p@ss \"word\\1")(c)
         connect(g.configs.get(c.id)!!)

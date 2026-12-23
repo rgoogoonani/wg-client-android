@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -99,19 +100,14 @@ class OpenVpnEngine(
                 }
             }
         }
-        thread(name = "ovpn-exit", isDaemon = true) {
-            val code = runCatching { p.waitFor() }.getOrDefault(-1)
-            stdout.join(500)
-            runCatching { server?.close() }
-            val error = optionsError.get()?.let { EngineException(EngineError.CONFIG, it) }
-                ?: loginRejected?.let { EngineException(EngineError.AUTH, it) }
-                ?: EngineException(EngineError.ENGINE_CRASHED, "exit $code")
-            if (client == null) startError = error // Not started yet: start() reports it.
-            ready.countDown()
-            if (!stopping) onState(EngineState.Failed(error.error, error.message))
+
+        // The first failure tells the most: what follows is only the end of the process.
+        val failed = AtomicBoolean()
+        fun fail(e: EngineException) {
+            if (!stopping && failed.compareAndSet(false, true)) onState(EngineState.Failed(e.error, e.message))
         }
 
-        thread(name = "ovpn-mgmt", isDaemon = true) {
+        val management = thread(name = "ovpn-mgmt", isDaemon = true) {
             try {
                 val sock = srv.accept()
                 client = sock
@@ -126,11 +122,26 @@ class OpenVpnEngine(
             } catch (e: IOException) {
                 if (!stopping && startError == null) startError = EngineException(EngineError.ENGINE_CRASHED, e.message)
             } catch (e: EngineException) {
-                if (!stopping) onState(EngineState.Failed(e.error, e.message))
+                fail(e)
             } finally {
                 ready.countDown()
             }
         }
+
+        thread(name = "ovpn-exit", isDaemon = true) {
+            val code = runCatching { p.waitFor() }.getOrDefault(-1)
+            stdout.join(500)
+            // The reason, such as a wrong password, may be among the last lines still to be read.
+            if (client != null) management.join(LAST_WORDS_MS)
+            runCatching { server?.close() }
+            val error = optionsError.get()?.let { EngineException(EngineError.CONFIG, it) }
+                ?: loginRejected?.let { EngineException(EngineError.AUTH, it) }
+                ?: EngineException(EngineError.ENGINE_CRASHED, "exit $code")
+            if (client == null) startError = error // Not started yet: start() reports it.
+            ready.countDown()
+            fail(error)
+        }
+
         if (!ready.await(15, TimeUnit.SECONDS) || client == null) {
             stop()
             throw startError ?: EngineException(EngineError.ENGINE_CRASHED, "management connection timed out")
@@ -138,11 +149,14 @@ class OpenVpnEngine(
         onState(EngineState.Connecting)
     }
 
+    /** Fails silently when OpenVPN is gone: what it said before is still there to read, and its exit is noticed. */
     private fun send(cmd: String) {
         val o = out ?: return
-        synchronized(o) {
-            o.write((cmd + "\n").toByteArray())
-            o.flush()
+        runCatching {
+            synchronized(o) {
+                o.write((cmd + "\n").toByteArray())
+                o.flush()
+            }
         }
     }
 
@@ -248,7 +262,7 @@ class OpenVpnEngine(
 
     override fun stop() {
         stopping = true
-        runCatching { send("signal SIGTERM") }
+        send("signal SIGTERM")
         val p = process
         if (p != null && !p.waitFor(3, TimeUnit.SECONDS)) p.destroy()
         runCatching { client?.close() }
@@ -259,6 +273,11 @@ class OpenVpnEngine(
     override fun traffic(): Traffic? = if (process == null) null else Traffic(rx, tx, connectedAt)
 
     override fun networkChanged() {
-        runCatching { send("network-change") }
+        send("network-change")
+    }
+
+    private companion object {
+        /** How long the rest of the management connection may take to read once the process is gone. */
+        const val LAST_WORDS_MS = 2_000L
     }
 }
