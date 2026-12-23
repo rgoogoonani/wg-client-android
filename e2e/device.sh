@@ -42,6 +42,8 @@ expect() {
   # What the app and the system said about it.
   adb logcat -d | grep -E "GreenPing|(ActivityManager|ActivityTaskManager|Vpn|AndroidRuntime).*" \
     | grep -E "GreenPing|wgclient|Vpn|lockdown|Exception" | grep -v " engine D " | tail -40 | cut -c1-260 | sed 's/^/        /'
+  adb shell dumpsys activity services $PKG | grep -vE "^ *$" | head -45 | cut -c1-220 | sed 's/^/        services: /'
+  adb shell dumpsys activity exit-info $PKG 2>/dev/null | head -30 | cut -c1-220 | sed 's/^/        exits: /'
   FAILED=1
 }
 kill_app() { adb shell run-as $PKG kill -9 "$(adb shell pidof $PKG | tr -d '\r')"; }
