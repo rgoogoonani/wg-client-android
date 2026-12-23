@@ -243,6 +243,7 @@ class TunnelService : VpnService(), TunHost {
                 round = 0
                 wanted = connected.id
                 graph.settings.update { it.copy(lastConnectedConfigId = connected.id, selectedConfigId = connected.id) }
+                ComebackService.start(this)
                 val end = monitor(connected, settings)
                 if (!settings.autoReconnect) return fail(connected, end.error, end.message, me)
                 lost = connected
@@ -676,6 +677,7 @@ class TunnelService : VpnService(), TunHost {
         for (cb in listOfNotNull(networkCallback, vpnCallback)) {
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
         }
+        ComebackService.stop(this)
         scope.cancel()
         lookup?.complete(emptyList())
         lookups.shutdown()

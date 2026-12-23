@@ -88,6 +88,10 @@
         </service>
 
         <service
+            android:name=".vpn.ComebackService"
+            android:exported="false" />
+
+        <service
             android:name=".tile.VpnTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile"
