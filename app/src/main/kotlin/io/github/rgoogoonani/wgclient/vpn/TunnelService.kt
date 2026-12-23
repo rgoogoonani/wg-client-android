@@ -114,7 +114,6 @@ class TunnelService : VpnService(), TunHost {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val lookups = Executors.newCachedThreadPool { r -> Thread(r, "dns").apply { isDaemon = true } }
     @Volatile private var lookup: CompletableFuture<List<IpAddress>>? = null
-    private var logSeq = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -710,6 +709,9 @@ class TunnelService : VpnService(), TunHost {
         /** How long OpenVPN may try to reconnect by itself. */
         private const val ENGINE_RETRY_MS = 45_000L
         private const val FLUSH_EVERY = 5L
+
+        /** The last engine line copied to the log. The engine's buffer outlives the service, so this does too. */
+        @Volatile private var logSeq = 0L
         private val ENGINE_NOISE = listOf("Routine:", "eepalive packet", "UAPI:", "Interface state")
     }
 }
