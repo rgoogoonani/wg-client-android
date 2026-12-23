@@ -1,5 +1,7 @@
 package io.github.rgoogoonani.wgclient
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -64,7 +66,7 @@ abstract class ScreenTestBase {
 
     protected val app get() = ApplicationProvider.getApplicationContext<App>()
     protected val g get() = app.graph
-    private val out = "build/outputs/roborazzi"
+    protected val out = "build/outputs/roborazzi"
 
     @Before
     fun setUp() = runBlocking {
@@ -255,6 +257,11 @@ class EnglishScreensTest : ScreenTestBase() {
             shot("10_line_en_light")
             tab("Configs")
             shot("11_configs_en_light")
+            compose.onNodeWithText("Turkey fast").performClick()
+            tab(str(R.string.show_qr))
+            // Made in the background.
+            compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription(str(R.string.show_qr))).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(isDialog()).captureRoboImage("$out/16_qr_en_light.png")
         }
     }
 }

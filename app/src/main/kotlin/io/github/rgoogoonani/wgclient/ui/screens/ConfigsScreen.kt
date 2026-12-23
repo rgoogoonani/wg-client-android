@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -41,12 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,14 +73,14 @@ import io.github.rgoogoonani.wgclient.ui.MainViewModel
 import io.github.rgoogoonani.wgclient.ui.Nav
 import io.github.rgoogoonani.wgclient.ui.bytesText
 import io.github.rgoogoonani.wgclient.ui.color
-import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.components.BottomBarSpace
-import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
 import io.github.rgoogoonani.wgclient.ui.components.ClickRow
 import io.github.rgoogoonani.wgclient.ui.components.GlassIconButton
 import io.github.rgoogoonani.wgclient.ui.components.Meter
 import io.github.rgoogoonani.wgclient.ui.components.ScreenTitle
 import io.github.rgoogoonani.wgclient.ui.components.SectionTitle
+import io.github.rgoogoonani.wgclient.ui.components.rememberFullSheetState
+import io.github.rgoogoonani.wgclient.ui.dot
 import io.github.rgoogoonani.wgclient.ui.glass.GlassButton
 import io.github.rgoogoonani.wgclient.ui.glass.GlassSurface
 import io.github.rgoogoonani.wgclient.ui.glass.GlassTile
@@ -90,6 +92,8 @@ import io.github.rgoogoonani.wgclient.ui.qr.Qr
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class ConfigDialog { ACTIONS, RENAME, CAP, CREDENTIALS, QR, DELETE }
 
@@ -374,16 +378,20 @@ private fun CredentialsDialog(c: VpnConfig, onDismiss: () -> Unit, onSave: (Stri
 
 @Composable
 private fun QrDialog(c: VpnConfig, onDismiss: () -> Unit) {
-    val image = remember(c.body) { Qr.encode(c.body) }
+    var tooBig by remember { mutableStateOf(false) }
+    val image by produceState<ImageBitmap?>(null, c.body) {
+        value = withContext(Dispatchers.Default) { Qr.encode(c.body) }
+        tooBig = value == null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (image == null) Text(stringResource(R.string.qr_too_big))
+                if (tooBig) Text(stringResource(R.string.qr_too_big))
                 else {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Color.White)) {
-                        Image(image, null, Modifier.fillMaxSize())
+                        image?.let { Image(it, stringResource(R.string.show_qr), Modifier.fillMaxSize()) }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(stringResource(R.string.secret_warning), style = MaterialTheme.typography.bodySmall)
