@@ -145,6 +145,7 @@ class TunnelService : VpnService(), TunHost {
         // ACTION_CONNECT, always-on start (SERVICE_INTERFACE) or a restart after the process died.
         connecting = true
         goForeground(getString(R.string.status_connecting), "")
+        ComebackService.start(this)
         val requested = intent?.getLongExtra(EXTRA_CONFIG, -1L)?.takeIf { it >= 0 }
         val unattended = restarted || intent.getBooleanExtra(EXTRA_UNATTENDED, false) == true
         job = scope.launch {
@@ -219,7 +220,6 @@ class TunnelService : VpnService(), TunHost {
                     if (awaitConnected(cfg)) {
                         // From here on the user expects it to come back, also when the process dies right now.
                         graph.settings.update { it.copy(lastConnectedConfigId = cfg.id, selectedConfigId = cfg.id) }
-                        ComebackService.start(this)
                         awaitRouting()
                         connected = cfg
                         break
@@ -370,9 +370,12 @@ class TunnelService : VpnService(), TunHost {
     private suspend fun awaitRouting() {
         val before = networksBeforeTun ?: return
         if (vpnCallback == null) return
+        val start = SystemClock.uptimeMillis()
         val ready = withTimeoutOrNull(ROUTING_TIMEOUT_MS) { vpnNetworks.first { now -> (now - before).any { (_, name) -> tunName == null || name == tunName } } } != null
         networksBeforeTun = null
+        val took = SystemClock.uptimeMillis() - start
         if (!ready) graph.log.add("vpn", "the system did not report the VPN network")
+        else if (took > 1000) graph.log.add("vpn", "the system took $took ms more to set up the network")
     }
 
     /** WireGuard has no "connected" event: the first handshake is the signal. */

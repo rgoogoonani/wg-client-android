@@ -14,7 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Runs next to a connected [TunnelService] and starts it again when the app's process died.
+ * Runs next to [TunnelService] and starts it again when the app's process died while connected.
  *
  * [TunnelService] is sticky, but the system also binds to it. When it notices the closed tun
  * before the dead process, it fails to unbind, takes the service for finished and never restarts

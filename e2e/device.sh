@@ -41,7 +41,7 @@ expect() {
   echo "FAILED  $1: requests arrive from '${got:-nowhere}', not $2*"
   # What the app and the system said about it.
   adb logcat -d | grep -E "GreenPing|(ActivityManager|ActivityTaskManager|Vpn|AndroidRuntime).*" \
-    | grep -E "GreenPing|wgclient|Vpn|lockdown|Exception" | grep -v " engine D " | tail -40 | cut -c1-260 | sed 's/^/        /'
+    | grep -E "GreenPing|wgclient|Vpn|lockdown|Exception" | grep -vE "SystemServerTiming| engine D .*(bind|Starting|Tunnel)" | tail -45 | cut -c1-260 | sed 's/^/        /'
   adb shell dumpsys activity services $PKG | grep -vE "^ *$" | head -45 | cut -c1-220 | sed 's/^/        services: /'
   adb shell dumpsys activity exit-info $PKG 2>/dev/null | head -30 | cut -c1-220 | sed 's/^/        exits: /'
   FAILED=1
