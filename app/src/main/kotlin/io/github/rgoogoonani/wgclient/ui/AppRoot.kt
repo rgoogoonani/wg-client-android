@@ -147,7 +147,7 @@ fun AppRoot(vm: MainViewModel) {
             val link by vm.link.collectAsStateWithLifecycle()
             link?.let {
                 val from = if (it.startsWith("vpn:")) "" else "\n\n$it"
-                ConfirmDialog(stringResource(R.string.link_confirm) + from, stringResource(R.string.link_add), onDismiss = { vm.answerLink(false) }) {
+                ConfirmDialog(stringResource(R.string.link_confirm) + from, stringResource(R.string.link_add), onDismiss = { vm.answerLink(false) }, destructive = false) {
                     vm.answerLink(true)
                 }
             }

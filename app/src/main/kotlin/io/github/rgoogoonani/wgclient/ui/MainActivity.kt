@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.data.ThemeMode
 import io.github.rgoogoonani.wgclient.ui.qr.Qr
 import io.github.rgoogoonani.wgclient.ui.theme.WgTheme
+import io.github.rgoogoonani.wgclient.ui.theme.isDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,15 +118,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            WgTheme(settings?.theme ?: ThemeMode.SYSTEM) {
+            val theme = settings?.theme ?: ThemeMode.SYSTEM
+            val dark = isDark(theme)
+            // The clock and the navigation buttons follow the app's theme, not the phone's.
+            LaunchedEffect(dark) {
+                val none = android.graphics.Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(none) else SystemBarStyle.light(none, none)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            WgTheme(theme) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalActions provides actions) {
                     AppRoot(vm)
                 }

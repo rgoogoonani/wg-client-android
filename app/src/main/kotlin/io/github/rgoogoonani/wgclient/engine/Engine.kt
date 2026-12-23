@@ -22,7 +22,13 @@ interface TunHost {
 }
 
 
-data class Traffic(val rxBytes: Long, val txBytes: Long, val lastHandshakeMillis: Long)
+data class Traffic(
+    val rxBytes: Long,
+    val txBytes: Long,
+    val lastHandshakeMillis: Long,
+    /** WireGuard: handshakes in a row the server did not answer. */
+    val unansweredHandshakes: Int = 0,
+)
 
 sealed class EngineState {
     data object Connecting : EngineState()

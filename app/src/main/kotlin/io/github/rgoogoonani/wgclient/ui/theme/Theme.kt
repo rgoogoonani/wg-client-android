@@ -84,12 +84,15 @@ private fun typography(rtl: Boolean): Typography {
 }
 
 @Composable
+fun isDark(mode: ThemeMode): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+}
+
+@Composable
 fun WgTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-    }
+    val dark = isDark(mode)
     val glass = if (dark) GlassColors(
         dark = true,
         base = Brand.Base,

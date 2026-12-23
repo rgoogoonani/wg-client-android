@@ -147,7 +147,7 @@ class TunnelService : VpnService(), TunHost {
         connecting = true
         goForeground(getString(R.string.status_connecting), "")
         val requested = intent?.getLongExtra(EXTRA_CONFIG, -1L)?.takeIf { it >= 0 }
-        val unattended = restarted || intent?.getBooleanExtra(EXTRA_UNATTENDED, false) == true
+        val unattended = restarted || intent.getBooleanExtra(EXTRA_UNATTENDED, false) == true
         job = scope.launch {
             prev?.cancelAndJoinQuietly()
             run(requested, unattended, me)
@@ -409,8 +409,7 @@ class TunnelService : VpnService(), TunHost {
         var sessionRx = 0L
         var sessionTx = 0L
         var tick = 0L
-        // Uptime of the first packet sent since the last one that came in; 0 when nothing is open.
-        var unansweredSince = 0L
+        var lastHeard = SystemClock.uptimeMillis()
         var lastNetwork = network.value
 
         fun count(): Traffic? {
@@ -419,10 +418,7 @@ class TunnelService : VpnService(), TunHost {
             speed.add(d, System.currentTimeMillis())
             pendingRx += d.rx; pendingTx += d.tx
             sessionRx += d.rx; sessionTx += d.tx
-            when {
-                d.rx > 0 -> unansweredSince = 0
-                d.tx > 0 && unansweredSince == 0L -> unansweredSince = SystemClock.uptimeMillis()
-            }
+            if (d.rx > 0) lastHeard = SystemClock.uptimeMillis()
             return t
         }
 
@@ -467,15 +463,16 @@ class TunnelService : VpnService(), TunHost {
                 val net = network.value
                 if (net != lastNetwork || (networkCallback != null && net == null)) {
                     lastNetwork = net
-                    unansweredSince = 0
+                    lastHeard = SystemClock.uptimeMillis()
                     if (down != 0L) run.downSince = SystemClock.uptimeMillis()
                     continue
                 }
                 if (!settings.autoReconnect) continue
                 val now = SystemClock.uptimeMillis()
                 if (down != 0L && now - down > ENGINE_RETRY_MS) return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server is gone")
-                // A living WireGuard server answers data within seconds, if only with an empty packet.
-                if (cfg.protocol != Protocol.OPENVPN && unansweredSince != 0L && now - unansweredSince > DEAD_AFTER_MS) {
+                // Silence alone means nothing: WireGuard only speaks when there is something to say.
+                // A server that leaves data unanswered is asked for a handshake every 5 seconds.
+                if (t != null && t.unansweredHandshakes >= DEAD_HANDSHAKES && now - lastHeard > DEAD_AFTER_MS) {
                     return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server stopped answering")
                 }
             }
@@ -698,8 +695,9 @@ class TunnelService : VpnService(), TunHost {
         private const val LOOKUP_TIMEOUT_MS = 8_000L
         private const val MAX_PAUSE_MS = 45_000L
 
-        /** Data sent for this long without any answer: the server or the way to it is gone. */
-        private const val DEAD_AFTER_MS = 45_000L
+        /** This many handshakes in a row and this long without an answer: the server or the way to it is gone. */
+        private const val DEAD_HANDSHAKES = 4
+        private const val DEAD_AFTER_MS = 30_000L
 
         /** How long OpenVPN may try to reconnect by itself. */
         private const val ENGINE_RETRY_MS = 45_000L

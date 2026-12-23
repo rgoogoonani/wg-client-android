@@ -54,8 +54,12 @@ class AwgEngine(private val name: String, private val config: WgConfig) : Tunnel
     override fun traffic(): Traffic? {
         val h = handle
         if (h < 0) return null
-        val stats = WgUapi.parseStats(AwgNative.config(h) ?: return null)
-        return Traffic(stats.sumOf { it.rxBytes }, stats.sumOf { it.txBytes }, stats.maxOfOrNull { it.lastHandshakeMillis } ?: 0)
+        val dump = AwgNative.config(h) ?: return null
+        val stats = WgUapi.parseStats(dump)
+        return Traffic(
+            stats.sumOf { it.rxBytes }, stats.sumOf { it.txBytes }, stats.maxOfOrNull { it.lastHandshakeMillis } ?: 0,
+            WgUapi.unansweredHandshakes(dump),
+        )
     }
 
     override fun networkChanged() {

@@ -565,6 +565,10 @@ func TestHandshakeWithoutTraffic(t *testing.T) {
 			t.Fatal("no handshake without traffic")
 		}
 	}
+	// An idle tunnel to a living server is not a dead one.
+	if dump, _ := GetConfig(h); !strings.HasSuffix(dump, "unanswered_handshakes=0\n") {
+		t.Fatalf("unexpected end of the dump: %q", dump[max(0, len(dump)-60):])
+	}
 	// After a network change the server must hear from the new socket.
 	before := stats().TxBytes
 	if err := BindUpdate(h); err != nil {
@@ -574,5 +578,42 @@ func TestHandshakeWithoutTraffic(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("nothing sent after the network change")
 		}
+	}
+}
+
+// A server that does not answer shows up as handshakes without a response.
+func TestUnansweredHandshakes(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.2")}, nil, 1280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := TurnOn("dead", tunDev, nil, clientSettings("", client, server, silent.LocalAddr().(*net.UDPAddr).Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer TurnOff(h)
+	for end := time.Now().Add(9 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		dump, err := GetConfig(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(dump, "unanswered_handshakes=1\n") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the unanswered handshake was not counted")
+		}
+	}
+	if err := BindUpdate(h); err != nil {
+		t.Fatal(err)
+	}
+	if dump, _ := GetConfig(h); !strings.HasSuffix(dump, "unanswered_handshakes=0\n") {
+		t.Fatal("a new network starts from zero")
 	}
 }

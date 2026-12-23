@@ -178,6 +178,8 @@ class WgConfigTest {
     fun statsParsing() {
         val dump = "private_key=00\nlisten_port=4000\npublic_key=aa\nendpoint=1.2.3.4:51820\nlast_handshake_time_sec=1700000000\n" +
             "last_handshake_time_nsec=500000000\nrx_bytes=1234\ntx_bytes=5678\npublic_key=bb\nrx_bytes=1\ntx_bytes=2\nerrno=0\n"
+        assertEquals(0, WgUapi.unansweredHandshakes(dump))
+        assertEquals(4, WgUapi.unansweredHandshakes(dump + "\nunanswered_handshakes=4\n"))
         val s = WgUapi.parseStats(dump)
         assertEquals(2, s.size)
         assertEquals(1234, s[0].rxBytes)

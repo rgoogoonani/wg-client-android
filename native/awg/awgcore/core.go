@@ -10,6 +10,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
@@ -26,6 +27,10 @@ type tunnel struct {
 	name   string
 	dev    *device.Device
 	closed bool
+	// unanswered counts the handshakes in a row the server did not answer.
+	// This is the only sign of a dead server: keepalives are never answered,
+	// so a tunnel without traffic sends and hears nothing for good reason.
+	unanswered *atomic.Int32
 }
 
 var (
@@ -45,6 +50,7 @@ func TurnOn(name string, tunDev tun.Device, bind conn.Bind, settings string) (in
 	if bind == nil {
 		bind = NewBind()
 	}
+	unanswered := countUnanswered(logger)
 	dev := device.NewDevice(tunDev, bind, logger)
 	if err := dev.IpcSet(settings); err != nil {
 		dev.Close()
@@ -71,9 +77,28 @@ func TurnOn(name string, tunDev tun.Device, bind conn.Bind, settings string) (in
 		dev.Close()
 		return -1, errors.New("too many tunnels")
 	}
-	tunnels[handle] = &tunnel{name: name, dev: dev}
+	tunnels[handle] = &tunnel{name: name, dev: dev, unanswered: unanswered}
 	logger.Verbosef("Tunnel %q is up (handle %d)", name, handle)
 	return handle, nil
+}
+
+// countUnanswered follows the engine's own messages, the only place where it
+// tells how its handshakes fare.
+func countUnanswered(l *device.Logger) *atomic.Int32 {
+	n := new(atomic.Int32)
+	verbose := l.Verbosef
+	l.Verbosef = func(format string, args ...any) {
+		switch {
+		case strings.Contains(format, "Handshake did not complete after %d seconds"):
+			n.Add(1)
+		case strings.Contains(format, "Handshake did not complete after %d attempts"):
+			n.Add(100) // it gave up
+		case strings.Contains(format, "Received handshake response"):
+			n.Store(0)
+		}
+		verbose(format, args...)
+	}
+	return n
 }
 
 func get(handle int32) (*tunnel, error) {
@@ -111,13 +136,18 @@ func TurnOffAll() {
 }
 
 // GetConfig returns the UAPI "get" dump of a tunnel. It contains the
-// per-peer counters (rx_bytes, tx_bytes, last_handshake_time_sec, ...).
+// per-peer counters (rx_bytes, tx_bytes, last_handshake_time_sec, ...) and
+// one line of our own at the end: unanswered_handshakes.
 func GetConfig(handle int32) (string, error) {
 	t, err := get(handle)
 	if err != nil {
 		return "", err
 	}
-	return t.dev.IpcGet()
+	dump, err := t.dev.IpcGet()
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%sunanswered_handshakes=%d\n", dump, t.unanswered.Load()), nil
 }
 
 // SetConfig applies additional UAPI settings on a running tunnel.
@@ -170,6 +200,7 @@ func BindUpdate(handle int32) error {
 	if err := t.dev.BindUpdate(); err != nil {
 		return err
 	}
+	t.unanswered.Store(0)
 	greet(t.dev)
 	return nil
 }

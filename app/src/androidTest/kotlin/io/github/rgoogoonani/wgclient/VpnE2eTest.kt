@@ -231,7 +231,7 @@ class VpnE2eTest : E2eBase() {
         connect(c)
         val outside = OutsideWatch()
         control("/block?port=51821")
-        // The session counts as dead 45 s after it stopped answering.
+        // Data unanswered for 15 s, then a handshake every 5 s: dead after about 40 s.
         eventually("the drop is noticed", 100, { status }) { it !is VpnStatus.Connected }
         // Longer than one connection attempt: the app must keep trying, not give up.
         Thread.sleep(30_000)
@@ -241,6 +241,20 @@ class VpnE2eTest : E2eBase() {
         assertVia("10.9.1.", ::appPath, "after the server came back")
         outside.stop()
         assertTrue(ABROAD !in outside.seen, "traffic left the VPN while reconnecting")
+    }
+
+    /** WireGuard is silent without traffic; that must not look like a dead server. */
+    @Test
+    fun idleTunnelIsLeftAlone() {
+        connect(add(config("wg")))
+        http(ABROAD, "/bytes?n=200000", timeoutMs = 20_000)
+        val end = SystemClock.elapsedRealtime() + 80_000
+        while (SystemClock.elapsedRealtime() < end) {
+            assertIs<VpnStatus.Connected>(status, "the idle tunnel was given up")
+            Thread.sleep(500)
+        }
+        assertTrue(g.log.snapshot().none { "reconnecting" in it }, "the idle tunnel was reconnected")
+        assertVia("10.9.1.", ::appPath, "after the quiet time")
     }
 
     /**

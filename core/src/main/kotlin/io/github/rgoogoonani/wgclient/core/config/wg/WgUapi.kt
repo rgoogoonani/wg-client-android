@@ -50,6 +50,10 @@ object WgUapi {
         val lastHandshakeMillis: Long,
     )
 
+    /** Handshakes in a row that got no answer (added to the dump by native/awg). */
+    fun unansweredHandshakes(dump: String): Int = dump.lineSequence()
+        .firstOrNull { it.startsWith("unanswered_handshakes=") }?.substringAfter('=')?.toIntOrNull() ?: 0
+
     fun parseStats(dump: String): List<PeerStats> {
         val out = ArrayList<PeerStats>()
         var key: String? = null
