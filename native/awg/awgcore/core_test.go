@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -616,4 +617,85 @@ func TestUnansweredHandshakes(t *testing.T) {
 	if dump, _ := GetConfig(h); !strings.HasSuffix(dump, "unanswered_handshakes=0\n") {
 		t.Fatal("a new network starts from zero")
 	}
+}
+
+// When only the way to the server is blocked, the server keeps asking for a
+// handshake and never hears the answer.
+func TestServerThatHearsNothing(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	listen := func() net.PacketConn {
+		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	// The two sides talk through these; what the client sends is dropped while blocked.
+	atServer, atClient := listen(), listen()
+	clientAddr := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: freeUDPPort(t)}
+	var serverAddr atomic.Pointer[net.UDPAddr]
+	var blocked atomic.Bool
+	blocked.Store(true)
+	go func() {
+		buf := make([]byte, 2000)
+		for {
+			n, from, err := atServer.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			serverAddr.Store(from.(*net.UDPAddr))
+			atClient.WriteTo(buf[:n], clientAddr)
+		}
+	}()
+	go func() {
+		buf := make([]byte, 2000)
+		for {
+			n, _, err := atClient.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if to := serverAddr.Load(); to != nil && !blocked.Load() {
+				atServer.WriteTo(buf[:n], to)
+			}
+		}
+	}()
+	start := func(name, ip, settings string) int32 {
+		tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(ip)}, nil, 1280)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := TurnOn(name, tunDev, nil, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { TurnOff(h) })
+		return h
+	}
+	// The client has no endpoint, so every handshake is the server's.
+	h := start("client", "10.9.0.2", fmt.Sprintf("private_key=%s\nlisten_port=%d\nreplace_peers=true\npublic_key=%s\nallowed_ip=0.0.0.0/0\n",
+		client.priv, clientAddr.Port, server.pub))
+	start("server", "10.9.0.1", clientSettings("", server, client, atServer.LocalAddr().(*net.UDPAddr).Port))
+	await := func(what string, seconds int, ok func(dump string) bool) {
+		t.Helper()
+		for end := time.Now().Add(time.Duration(seconds) * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			dump, err := GetConfig(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok(dump) {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%s:\n%s", what, dump)
+			}
+		}
+	}
+	await("the server's second attempt was not counted", 9, func(dump string) bool {
+		return strings.HasSuffix(dump, "unanswered_handshakes=2\n")
+	})
+	blocked.Store(false)
+	await("a handshake that succeeds starts from zero", 9, func(dump string) bool {
+		return ParseStats(dump)[0].LastHandshakeSec > 0 && strings.HasSuffix(dump, "unanswered_handshakes=0\n")
+	})
 }

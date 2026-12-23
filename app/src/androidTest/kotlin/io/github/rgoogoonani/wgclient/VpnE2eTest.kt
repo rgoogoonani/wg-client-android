@@ -277,7 +277,10 @@ class VpnE2eTest : E2eBase() {
         control("/block?port=51821&deaf=1")
         val end = SystemClock.elapsedRealtime() + 130_000
         while (status is VpnStatus.Connected && SystemClock.elapsedRealtime() < end) appPath()
-        assertTrue(status !is VpnStatus.Connected, "the blocked connection was not noticed")
+        assertTrue(
+            status !is VpnStatus.Connected,
+            "the blocked connection was not noticed\n" + g.log.snapshot().takeLast(40).joinToString("\n")
+        )
         control("/unblock")
         eventually("connected again", 90, { status }) { it is VpnStatus.Connected }
         assertVia("10.9.1.", ::appPath, "after the block")

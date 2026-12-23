@@ -10,7 +10,7 @@ import (
 	"math"
 	"strings"
 	"sync"
-	"sync/atomic"
+	"time"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
@@ -27,10 +27,10 @@ type tunnel struct {
 	name   string
 	dev    *device.Device
 	closed bool
-	// unanswered counts the handshakes in a row the server did not answer.
-	// This is the only sign of a dead server: keepalives are never answered,
-	// so a tunnel without traffic sends and hears nothing for good reason.
-	unanswered *atomic.Int32
+	// attempts are the handshakes that came to nothing. This is the only sign
+	// of a dead server: keepalives are never answered, so a tunnel without
+	// traffic sends and hears nothing for good reason.
+	attempts *attempts
 }
 
 var (
@@ -50,7 +50,7 @@ func TurnOn(name string, tunDev tun.Device, bind conn.Bind, settings string) (in
 	if bind == nil {
 		bind = NewBind()
 	}
-	unanswered := countUnanswered(logger)
+	attempts := countAttempts(logger)
 	dev := device.NewDevice(tunDev, bind, logger)
 	if err := dev.IpcSet(settings); err != nil {
 		dev.Close()
@@ -77,28 +77,63 @@ func TurnOn(name string, tunDev tun.Device, bind conn.Bind, settings string) (in
 		dev.Close()
 		return -1, errors.New("too many tunnels")
 	}
-	tunnels[handle] = &tunnel{name: name, dev: dev, unanswered: unanswered}
+	tunnels[handle] = &tunnel{name: name, dev: dev, attempts: attempts}
 	logger.Verbosef("Tunnel %q is up (handle %d)", name, handle)
 	return handle, nil
 }
 
-// countUnanswered follows the engine's own messages, the only place where it
+// attempts counts handshakes since the last one that succeeded.
+type attempts struct {
+	mu   sync.Mutex
+	n    int
+	last time.Time
+}
+
+func (a *attempts) add(n int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.n += n
+	a.last = time.Now()
+}
+
+func (a *attempts) reset() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.n = 0
+}
+
+// since returns the attempts made after a handshake that succeeded at that time.
+func (a *attempts) since(success time.Time) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if success.After(a.last) {
+		a.n = 0
+	}
+	return a.n
+}
+
+// countAttempts follows the engine's own messages, the only place where it
 // tells how its handshakes fare.
-func countUnanswered(l *device.Logger) *atomic.Int32 {
-	n := new(atomic.Int32)
+//
+// The server's attempts count as well. When only the way to the server is
+// blocked it keeps asking for a handshake and never hears the answer, and as
+// long as it asks, this side has no reason to start one.
+func countAttempts(l *device.Logger) *attempts {
+	a := new(attempts)
 	verbose := l.Verbosef
 	l.Verbosef = func(format string, args ...any) {
 		switch {
-		case strings.Contains(format, "Handshake did not complete after %d seconds"):
-			n.Add(1)
+		case strings.Contains(format, "Handshake did not complete after %d seconds"),
+			strings.Contains(format, "Received handshake initiation"):
+			a.add(1)
 		case strings.Contains(format, "Handshake did not complete after %d attempts"):
-			n.Add(100) // it gave up
+			a.add(100) // it gave up
 		case strings.Contains(format, "Received handshake response"):
-			n.Store(0)
+			a.reset()
 		}
 		verbose(format, args...)
 	}
-	return n
+	return a
 }
 
 func get(handle int32) (*tunnel, error) {
@@ -147,7 +182,13 @@ func GetConfig(handle int32) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%sunanswered_handshakes=%d\n", dump, t.unanswered.Load()), nil
+	var success time.Time
+	for _, p := range ParseStats(dump) {
+		if at := time.Unix(p.LastHandshakeSec, p.LastHandshakeNsec); at.After(success) {
+			success = at
+		}
+	}
+	return fmt.Sprintf("%sunanswered_handshakes=%d\n", dump, t.attempts.since(success)), nil
 }
 
 // SetConfig applies additional UAPI settings on a running tunnel.
@@ -200,7 +241,7 @@ func BindUpdate(handle int32) error {
 	if err := t.dev.BindUpdate(); err != nil {
 		return err
 	}
-	t.unanswered.Store(0)
+	t.attempts.reset()
 	greet(t.dev)
 	return nil
 }

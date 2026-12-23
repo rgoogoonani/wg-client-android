@@ -478,7 +478,7 @@ class TunnelService : VpnService(), TunHost {
                 // A server that leaves data unanswered is asked for a handshake every 5 seconds.
                 val unanswered = t?.unansweredHandshakes ?: 0
                 val silent = unanswered >= DEAD_HANDSHAKES && now - lastHeard > DEAD_AFTER_MS
-                // Still heard, but it does not hear us: only our way to the server is blocked.
+                // Still heard, but it does not hear us: only our way to the server is blocked. Its own attempts count too.
                 val deaf = unanswered >= DEAF_HANDSHAKES && t?.peers == 1
                 if (silent || deaf) {
                     return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server stopped answering")
