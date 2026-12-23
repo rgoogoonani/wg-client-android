@@ -17,6 +17,7 @@ import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import java.util.regex.Pattern
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -33,7 +34,11 @@ class UiE2eTest : E2eBase() {
     private fun str(id: Int, vararg args: Any) = AppLanguage.wrap(app).getString(id, *args)
 
     private fun find(s: BySelector, seconds: Int = 15): UiObject2 = device.wait(Until.findObject(s), seconds * 1000L)
-        ?: run { shot("missing"); fail("not on the screen: $s") }
+        ?: run {
+            shot("missing")
+            val there = device.findObjects(By.text(Pattern.compile("(?s).+"))).mapNotNull { runCatching { it.text }.getOrNull() }
+            fail("not on the screen: $s; there is: $there")
+        }
 
     private fun tap(id: Int) = find(By.text(str(id))).click()
 
@@ -152,10 +157,12 @@ class UiE2eTest : E2eBase() {
             shot("update")
             device.pressBack()
             tap(R.string.tab_home)
+            // The settings have a row with the same text, which fades out meanwhile.
+            device.wait(Until.gone(By.text(str(R.string.update_auto))), 10_000)
             tapOrb(R.string.update_card_hint)
             // The installer opens without another tap. The rest is e2e/update.sh: it ends this process.
             tap(R.string.update_install)
-            val installer = By.pkg(java.util.regex.Pattern.compile(".*packageinstaller"))
+            val installer = By.pkg(Pattern.compile(".*packageinstaller"))
             find(installer, 60)
             shot("installer")
             device.pressBack()
