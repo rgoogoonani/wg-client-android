@@ -11,6 +11,9 @@ for part in re.split(r"(?m)^INSTRUMENTATION_", text):
         fields[m[1]] = m[2].strip()
         continue
     m = re.match(r"STATUS_CODE: (-?\d+)", part)
+    if m and m[1] == "2":  # E2eBase.note()
+        print("note   ", fields.pop("note", ""))
+        continue
     if not m or m[1] == "1":
         continue
     total += 1

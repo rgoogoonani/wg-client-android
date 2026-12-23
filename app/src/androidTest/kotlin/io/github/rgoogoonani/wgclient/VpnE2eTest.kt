@@ -1,5 +1,6 @@
 package io.github.rgoogoonani.wgclient
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rgoogoonani.wgclient.core.config.Protocol
 import io.github.rgoogoonani.wgclient.data.SplitMode
@@ -46,6 +47,20 @@ class VpnE2eTest : E2eBase() {
         disconnect()
         assertDirect(::appPath, "after disconnecting")
         assertDirect(::shellPath, "another app after disconnecting")
+    }
+
+    /** Before Android 13 "Iranian sites without VPN" takes many routes, which the system adds one by one. */
+    @Test
+    fun trafficIsInsideRightAfterConnecting() {
+        settings { it.copy(iranDirect = true) }
+        val start = SystemClock.elapsedRealtime()
+        connect(add(config("wg")))
+        val connected = SystemClock.elapsedRealtime()
+        eventually("traffic inside", 60, ::shellPath) { it.startsWith("10.9.1.") }
+        val inside = SystemClock.elapsedRealtime()
+        note("connected after ${connected - start} ms, all traffic inside ${inside - connected} ms later")
+        assertTrue(inside - connected < 8000, "traffic went around the VPN for ${inside - connected} ms")
+        disconnect()
     }
 
     @Test fun wireguard() = fullTour("wg", "10.9.1.", Protocol.WIREGUARD)
@@ -210,8 +225,8 @@ class VpnE2eTest : E2eBase() {
         val c = add(config("wg") + "PersistentKeepalive = 5\n")
         connect(c)
         control("/block?port=51821")
-        // The session counts as dead 200 s after its last handshake.
-        eventually("the drop is noticed", 260, { status }) { it !is VpnStatus.Connected }
+        // The session counts as dead 45 s after it stopped answering.
+        eventually("the drop is noticed", 100, { status }) { it !is VpnStatus.Connected }
         // Longer than one connection attempt: the app must keep trying, not give up.
         Thread.sleep(30_000)
         assertTrue(status.isActive, "auto-reconnect gave up: $status")

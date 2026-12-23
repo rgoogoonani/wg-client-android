@@ -31,6 +31,8 @@ data class TunOptions(
     val ownPackage: String = "",
     /** Android 13+: exclusions as excludeRoute() instead of thousands of routes. */
     val canExcludeRoutes: Boolean = false,
+    /** Without excludeRoute(): the most routes to describe the tunnel with (see [TunPlanner.MAX_ROUTES]). */
+    val maxRoutes: Int = TunPlanner.MAX_ROUTES,
 )
 
 /** Exactly what goes into VpnService.Builder. */
@@ -61,6 +63,36 @@ object TunPlanner {
     const val MIN_MTU = 576
     const val MAX_MTU = 1500
 
+    /**
+     * Android before 13 can only be told what goes into the tunnel, so leaving the Iranian ranges
+     * out takes over 8000 routes. It adds them one by one after the VPN is up, and until it is
+     * done traffic goes around the VPN: measured, more than 15 seconds for all of them.
+     */
+    const val MAX_ROUTES = 2000
+
+    /**
+     * The routes around as many [direct] ranges as [max] routes can describe, largest first:
+     * the few hundred largest hold nearly all addresses, the many small ones cost the routes.
+     */
+    private fun routesAround(direct: List<IpNetwork>, max: Int, compute: (List<IpNetwork>) -> List<IpNetwork>): List<IpNetwork> {
+        val all = compute(direct)
+        if (all.size <= max) return all
+        // IPv6 ranges are all alike in size and never fit; Iranian sites have IPv4 addresses.
+        val bySize = direct.filter { it.isV4 }.sortedBy { it.prefix }
+        var best = compute(emptyList())
+        var low = 0
+        var high = bySize.size
+        while (low < high) {
+            val n = (low + high + 1) / 2
+            val routes = compute(bySize.take(n))
+            if (routes.size <= max) {
+                best = routes
+                low = n
+            } else high = n - 1
+        }
+        return best
+    }
+
     fun plan(spec: TunSpec, o: TunOptions): TunPlan {
         val hasV4 = spec.addresses.any { it.isV4 }
         val hasV6 = spec.addresses.any { !it.isV4 }
@@ -88,7 +120,7 @@ object TunPlanner {
             excluded = Routes.subtract(o.directRanges + lan, mustInclude.map { IpNetwork(it, it.bitLength) })
                 .filter { e -> routes.any { r -> r.contains(e) || e.contains(r) } }
         } else {
-            routes = Routes.compute(allowedWithDns, bypassLan = false, o.directRanges + lan, mustInclude)
+            routes = routesAround(o.directRanges, o.maxRoutes) { Routes.compute(allowedWithDns, bypassLan = false, it + lan, mustInclude) }
             excluded = emptyList()
         }
 

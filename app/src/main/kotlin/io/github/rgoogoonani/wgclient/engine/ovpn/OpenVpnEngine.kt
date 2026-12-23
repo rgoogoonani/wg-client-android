@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -79,19 +80,32 @@ class OpenVpnEngine(
         val p = ProcessBuilder(executable.absolutePath, "--config", confFile.absolutePath)
             .directory(workDir)
             .redirectErrorStream(true)
+            // Before Android 13 apps have no TMPDIR, and OpenVPN refuses to start without its default, /tmp.
+            .apply { environment()["TMPDIR"] = workDir.absolutePath }
             .start()
         process = p
-        thread(name = "ovpn-stdout", isDaemon = true) {
-            runCatching { p.inputStream.bufferedReader().forEachLine { host.log("openvpn: $it") } }
+        val ready = CountDownLatch(1)
+        var startError: EngineException? = null
+        val optionsError = AtomicReference<String>()
+        val stdout = thread(name = "ovpn-stdout", isDaemon = true) {
+            runCatching {
+                p.inputStream.bufferedReader().forEachLine {
+                    host.log("openvpn: $it")
+                    if ("Options error: " in it) optionsError.compareAndSet(null, it.substringAfter("Options error: "))
+                }
+            }
         }
         thread(name = "ovpn-exit", isDaemon = true) {
             val code = runCatching { p.waitFor() }.getOrDefault(-1)
+            stdout.join(500)
             runCatching { server?.close() }
-            if (!stopping) onState(EngineState.Failed(EngineError.ENGINE_CRASHED, "exit $code"))
+            val error = optionsError.get()?.let { EngineException(EngineError.CONFIG, it) }
+                ?: EngineException(EngineError.ENGINE_CRASHED, "exit $code")
+            if (client == null) startError = error // Not started yet: start() reports it.
+            ready.countDown()
+            if (!stopping) onState(EngineState.Failed(error.error, error.message))
         }
 
-        val ready = CountDownLatch(1)
-        var startError: EngineException? = null
         thread(name = "ovpn-mgmt", isDaemon = true) {
             try {
                 val sock = srv.accept()
@@ -105,7 +119,7 @@ class OpenVpnEngine(
                     handle(sock, line, host, onState)
                 }
             } catch (e: IOException) {
-                if (!stopping) startError = EngineException(EngineError.ENGINE_CRASHED, e.message)
+                if (!stopping && startError == null) startError = EngineException(EngineError.ENGINE_CRASHED, e.message)
             } catch (e: EngineException) {
                 if (!stopping) onState(EngineState.Failed(e.error, e.message))
             } finally {

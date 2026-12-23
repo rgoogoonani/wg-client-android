@@ -43,6 +43,22 @@ class TunPlannerTest {
     }
 
     @Test
+    fun olderAndroidsLeaveOutTheLargeIranianNetworksOnly() {
+        for (max in listOf(500, TunPlanner.MAX_ROUTES)) {
+            val p = TunPlanner.plan(full, TunOptions(bypassLan = true, directRanges = iran, maxRoutes = max))
+            assertTrue(p.routes.size <= max, "${p.routes.size} routes")
+            assertFalse(covers(p.routes, "2.176.10.1"), "a large Iranian network stays direct")
+            assertFalse(covers(p.routes, "192.168.1.10"), "LAN stays direct")
+            // Nothing else may leave the VPN: what is missing from the routes is Iranian or local.
+            val outside = Routes.subtract(listOf(net("0.0.0.0/0"), net("::/0")), p.routes)
+            assertEquals(emptyList(), Routes.subtract(outside, iran + Routes.LAN_V4 + Routes.LAN_V6))
+            val size = { l: List<IpNetwork> -> l.filter { it.isV4 }.sumOf { 1L shl (32 - it.prefix) } }
+            val direct = size(Routes.subtract(outside, Routes.LAN_V4 + Routes.LAN_V6)).toDouble() / size(iran)
+            assertTrue(direct > if (max == 500) 0.65 else 0.88, "only $direct of the Iranian addresses are direct")
+        }
+    }
+
+    @Test
     fun android13UsesExcludeRoutes() {
         val p = TunPlanner.plan(full, TunOptions(bypassLan = true, directRanges = iran, canExcludeRoutes = true))
         assertEquals(listOf(net("0.0.0.0/0"), net("::/0")).sorted(), p.routes.sorted())

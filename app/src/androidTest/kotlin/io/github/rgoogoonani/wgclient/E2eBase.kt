@@ -1,5 +1,6 @@
 package io.github.rgoogoonani.wgclient
 
+import android.os.Bundle
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rgoogoonani.wgclient.data.AppSettings
@@ -94,6 +95,11 @@ abstract class E2eBase {
     /** True while the phone has a tunnel interface (a leaked engine keeps one alive). */
     protected fun tunnelUp(): Boolean =
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { it.name.startsWith("tun") && it.isUp }
+
+    /** A measurement for the results (e2e/summary.py prints it). */
+    protected fun note(text: String) {
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply { putString("note", text) })
+    }
 
     // --- traffic
 
