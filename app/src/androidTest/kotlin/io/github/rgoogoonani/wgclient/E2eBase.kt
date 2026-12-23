@@ -16,6 +16,7 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -36,7 +37,9 @@ abstract class E2eBase {
     fun baseSetUp() {
         assumeTrue("no e2e servers (E2E_HOST)", host.isNotEmpty())
         Log.i(TAG, "=== ${javaClass.simpleName}.${testName.methodName}")
+        // The user's consent; prepare() then takes the VPN slot like the app does before connecting.
         shell("appops set ${app.packageName} ACTIVATE_VPN allow")
+        assertNull(g.vpn.permissionIntent(app), "VPN permission")
         if (android.os.Build.VERSION.SDK_INT >= 33) shell("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         reset()
     }

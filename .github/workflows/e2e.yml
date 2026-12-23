@@ -83,6 +83,7 @@ jobs:
           chmod +x out/awg-testserver
           sudo e2e/servers.sh start out/awg-testserver /tmp/e2e
       - name: Boot Android
+        timeout-minutes: 10
         run: |
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           PATH="$ANDROID_HOME/platform-tools:$PATH" e2e/emulator.sh ${{ matrix.api }}
