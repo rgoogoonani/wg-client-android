@@ -39,6 +39,7 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val capAlerts: Boolean = true,
     val autoUpdateData: Boolean = true,
+    val autoUpdateCheck: Boolean = true,
     val connectOnBoot: Boolean = false,
     val onboardingDone: Boolean = false,
     /** Config that was connected when the app/phone stopped; used by always-on and boot. */
@@ -67,6 +68,7 @@ class SettingsStore(private val context: Context) {
         val theme = stringPreferencesKey("theme")
         val capAlerts = booleanPreferencesKey("cap_alerts")
         val autoUpdateData = booleanPreferencesKey("auto_update_data")
+        val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
         val connectOnBoot = booleanPreferencesKey("connect_on_boot")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val lastConnected = longPreferencesKey("last_connected")
@@ -98,6 +100,7 @@ class SettingsStore(private val context: Context) {
             p[K.theme] = s.theme.name
             p[K.capAlerts] = s.capAlerts
             p[K.autoUpdateData] = s.autoUpdateData
+            p[K.autoUpdateCheck] = s.autoUpdateCheck
             p[K.connectOnBoot] = s.connectOnBoot
             p[K.onboardingDone] = s.onboardingDone
             set(K.lastConnected, s.lastConnectedConfigId)
@@ -125,6 +128,7 @@ class SettingsStore(private val context: Context) {
             theme = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: d.theme,
             capAlerts = p[K.capAlerts] ?: d.capAlerts,
             autoUpdateData = p[K.autoUpdateData] ?: d.autoUpdateData,
+            autoUpdateCheck = p[K.autoUpdateCheck] ?: d.autoUpdateCheck,
             connectOnBoot = p[K.connectOnBoot] ?: d.connectOnBoot,
             onboardingDone = p[K.onboardingDone] ?: d.onboardingDone,
             lastConnectedConfigId = p[K.lastConnected],

@@ -15,6 +15,7 @@ object Notifications {
     const val CHANNEL_VPN = "vpn"
     const val CHANNEL_ALERTS = "alerts"
     const val ID_VPN = 1
+    const val ID_UPDATE = 2
     private const val ID_ALERT_BASE = 1000
 
     fun createChannels(context: Context) {
@@ -62,15 +63,28 @@ object Notifications {
         return if (pingMs != null && pingMs >= 0) base + " · " + context.getString(R.string.notif_ping, pingMs.toInt()) else base
     }
 
-    fun alert(context: Context, key: Int, title: String, text: String) {
+    fun alert(context: Context, key: Int, title: String, text: String) = post(context, ID_ALERT_BASE + key, title, text, openApp(context))
+
+    /** A newer version of the app; opens its page. */
+    fun update(context: Context, version: String) {
+        val open = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_UPDATE).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        post(
+            context, ID_UPDATE, context.getString(R.string.update_available, version), context.getString(R.string.update_notification_text),
+            PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+        )
+    }
+
+    fun cancelUpdate(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_UPDATE)
+
+    private fun post(context: Context, id: Int, title: String, text: String, open: PendingIntent) {
         val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setContentIntent(openApp(context))
+            .setContentIntent(open)
             .build()
-        runCatching { context.getSystemService(NotificationManager::class.java).notify(ID_ALERT_BASE + key, n) }
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
     }
 }

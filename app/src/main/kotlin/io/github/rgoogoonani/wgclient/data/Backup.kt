@@ -64,6 +64,7 @@ data class BackupSettings(
     val theme: String? = null,
     val capAlerts: Boolean = true,
     val autoUpdateData: Boolean = true,
+    val autoUpdateCheck: Boolean = true,
 )
 
 class BackupManager(
@@ -88,7 +89,7 @@ class BackupManager(
                 autoReconnect = s.autoReconnect, failover = s.failover, smartConnect = s.smartConnect,
                 connectOnBoot = s.connectOnBoot,
                 gameId = s.gameId, gameRegionId = s.gameRegionId, gameApps = s.gameApps, gamingDiscord = s.gamingDiscord,
-                theme = s.theme.name, capAlerts = s.capAlerts, autoUpdateData = s.autoUpdateData,
+                theme = s.theme.name, capAlerts = s.capAlerts, autoUpdateData = s.autoUpdateData, autoUpdateCheck = s.autoUpdateCheck,
             ),
         )
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write")
@@ -132,7 +133,7 @@ class BackupManager(
                     connectOnBoot = b.connectOnBoot ?: s.connectOnBoot,
                     gameId = b.gameId, gameRegionId = b.gameRegionId, gameApps = b.gameApps, gamingDiscord = b.gamingDiscord,
                     theme = b.theme?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: s.theme,
-                    capAlerts = b.capAlerts, autoUpdateData = b.autoUpdateData,
+                    capAlerts = b.capAlerts, autoUpdateData = b.autoUpdateData, autoUpdateCheck = b.autoUpdateCheck,
                 )
             }
         }

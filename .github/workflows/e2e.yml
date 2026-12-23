@@ -7,6 +7,13 @@ on:
     branches: ["claude/**"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      api:
+        description: Android versions (API levels)
+        default: "[26, 29, 33, 36]"
+      tests:
+        description: 'Only some tests, e.g. "-e class io.github.rgoogoonani.wgclient.FeaturesE2eTest"'
+        default: ""
 
 concurrency:
   group: e2e-${{ github.sha }}
@@ -48,8 +55,12 @@ jobs:
       - name: App, tests and test server
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          H=-PupdateHost=http://10.0.2.2:8099/updates
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest $H
+          # The version the app updates itself to: a release build with the same signature.
+          ./gradlew :app:assembleRelease -PidSuffix=.debug -PversionName=1.0.1 -PversionCode=2 $H
           mkdir -p out
+          cp app/build/outputs/apk/release/app-x86_64-release.apk out/update.apk
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk out/app.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk out/test.apk
           (cd native/awg && CGO_ENABLED=0 go build -o ../../out/awg-testserver ./cmd/testserver)
@@ -65,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 29, 33, 36]
+        api: ${{ fromJSON(inputs.api || '[26, 29, 33, 36]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -81,6 +92,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq openvpn > /dev/null
           chmod +x out/awg-testserver
+          mkdir -p /tmp/e2e && cp out/update.apk /tmp/e2e/
           sudo e2e/servers.sh start out/awg-testserver /tmp/e2e
       - name: Boot Android
         timeout-minutes: 10
@@ -88,7 +100,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           PATH="$ANDROID_HOME/platform-tools:$PATH" e2e/emulator.sh ${{ matrix.api }}
       - name: Tests
-        run: e2e/run.sh out/app.apk out/test.apk results
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: e2e/run.sh out/app.apk out/test.apk results $TESTS
       - name: Server logs
         if: always()
         run: sudo cp -r /tmp/e2e/logs results/servers && sudo chown -R "$USER" results && cp /tmp/emulator.log results/ || true

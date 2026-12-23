@@ -12,10 +12,12 @@ import androidx.test.uiautomator.Until
 import io.github.rgoogoonani.wgclient.core.importer.AmneziaKey
 import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import kotlinx.coroutines.runBlocking
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import java.util.regex.Pattern
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
@@ -32,7 +34,11 @@ class UiE2eTest : E2eBase() {
     private fun str(id: Int, vararg args: Any) = AppLanguage.wrap(app).getString(id, *args)
 
     private fun find(s: BySelector, seconds: Int = 15): UiObject2 = device.wait(Until.findObject(s), seconds * 1000L)
-        ?: run { shot("missing"); fail("not on the screen: $s") }
+        ?: run {
+            shot("missing")
+            val there = device.findObjects(By.text(Pattern.compile("(?s).+"))).mapNotNull { runCatching { it.text }.getOrNull() }
+            fail("not on the screen: $s; there is: $there")
+        }
 
     private fun tap(id: Int) = find(By.text(str(id))).click()
 
@@ -136,6 +142,39 @@ class UiE2eTest : E2eBase() {
             device.unfreezeRotation()
         }
         find(By.text(str(R.string.status_connected)))
+    }
+
+    /** From the card on the home page to Android's installer. */
+    @Test
+    fun updateFromTheHomePage() {
+        control("/updates?mode=ok")
+        try {
+            launch()
+            tap(R.string.tab_settings)
+            scrollTo(By.text(str(R.string.update_check))).click()
+            find(By.text(str(R.string.update_title, "1.0.1")))
+            find(By.textContains("• "))
+            shot("update")
+            device.pressBack()
+            tap(R.string.tab_home)
+            // The settings have a row with the same text, which fades out meanwhile.
+            device.wait(Until.gone(By.text(str(R.string.update_auto))), 10_000)
+            tapOrb(R.string.update_card_hint)
+            // The installer opens without another tap. The rest is e2e/update.sh: it ends this process.
+            tap(R.string.update_install)
+            val installer = By.pkg(Pattern.compile(".*packageinstaller"))
+            find(installer, 60)
+            shot("installer")
+            device.pressBack()
+            device.wait(Until.gone(installer), 5000)
+            launch()
+            tap(R.string.update_later)
+            find(By.text(str(R.string.mode_everyday)))
+            assertEquals(null, device.findObject(By.text(str(R.string.update_card_hint))))
+        } finally {
+            control("/updates?mode=none")
+            runBlocking { g.updater.check() }
+        }
     }
 
     private companion object {

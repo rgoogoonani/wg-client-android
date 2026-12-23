@@ -11,9 +11,15 @@ FAILED=0
 
 who() { adb shell sh /data/local/tmp/who.sh $ABROAD 2>/dev/null | tr -d '\r'; }
 prepare() {
-  adb shell am instrument -w -r -e e2eHost 10.0.2.2 \
-    -e class "io.github.rgoogoonani.wgclient.DeviceSetupE2eTest#$1" \
-    $PKG.test/androidx.test.runner.AndroidJUnitRunner >"$OUT/device-$1.txt" 2>&1
+  for _ in 1 2; do
+    adb wait-for-device
+    adb shell am instrument -w -r -e e2eHost 10.0.2.2 \
+      -e class "io.github.rgoogoonani.wgclient.DeviceSetupE2eTest#$1" \
+      $PKG.test/androidx.test.runner.AndroidJUnitRunner >"$OUT/device-$1.txt" 2>&1
+    # A test that ran ends with a code, also when it failed or crashed. Without one adb lost the phone.
+    grep -q "^INSTRUMENTATION_CODE" "$OUT/device-$1.txt" && break
+    echo "        adb lost the phone: $(tail -n 1 "$OUT/device-$1.txt")"
+  done
   python3 "$HERE/summary.py" "$OUT/device-$1.txt" >/dev/null || { echo "FAILED  preparing $1"; FAILED=1; }
   # An instrumented app is force-stopped afterwards; opening it once makes it a normal app again.
   adb shell am start -W -n $PKG/io.github.rgoogoonani.wgclient.ui.MainActivity >/dev/null
@@ -72,4 +78,6 @@ expect "always-on VPN comes back after a crash" 10.8.1. 90
 adb shell settings delete secure always_on_vpn_app >/dev/null
 adb shell settings delete secure always_on_vpn_lockdown >/dev/null
 adb logcat -d >"$OUT/logcat-alwayson.txt"
+# Until then Android starts the always-on VPN again after every update of the app.
+reboot
 exit $FAILED

@@ -35,24 +35,39 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.WriterException
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.qrcode.QRCodeMultiReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.QRCode
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object Qr {
-    /** QR image for [text], or null when it does not fit in a QR code. */
+    /**
+     * QR image for [text], or null when it does not fit in a QR code. Takes a moment.
+     *
+     * In some dense codes scanners built on ZXing (this one, WireGuard's and
+     * many more) take a part of the data for one of the three corners and read
+     * nothing: 1 to 7 % of configs, depending on their keys. Another mask
+     * draws the same data with other dots, so the first readable one is used.
+     */
     fun encode(text: String, size: Int = 720): ImageBitmap? = try {
-        val m = QRCodeWriter().encode(
-            text, BarcodeFormat.QR_CODE, size, size,
-            mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8"),
-        )
-        val px = IntArray(m.width * m.height) { i -> if (m.get(i % m.width, i / m.width)) BLACK else WHITE }
-        Bitmap.createBitmap(px, m.width, m.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val codes = (listOf(null) + (0 until QRCode.NUM_MASK_PATTERNS)).asSequence().map { pixels(text, size, it) }
+        val px = codes.firstOrNull { scan(RGBLuminanceSource(size, size, it)) == text } ?: codes.first()
+        Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
     } catch (_: WriterException) {
         null
     } catch (_: IllegalArgumentException) {
         null
+    }
+
+    private fun pixels(text: String, size: Int, mask: Int?): IntArray {
+        val options = mutableMapOf<EncodeHintType, Any>(
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8",
+        )
+        if (mask != null) options[EncodeHintType.QR_MASK_PATTERN] = mask
+        val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, options)
+        return IntArray(size * size) { i -> if (m.get(i % size, i / size)) BLACK else WHITE }
     }
 
     private val hints = mapOf(
@@ -61,17 +76,17 @@ object Qr {
         DecodeHintType.CHARACTER_SET to "UTF-8",
     )
 
-    fun decode(source: LuminanceSource): String? {
-        val reader = MultiFormatReader().apply { setHints(hints) }
-        for (s in listOf(source, source.invert())) {
-            try {
-                return reader.decodeWithState(BinaryBitmap(HybridBinarizer(s))).text
-            } catch (_: Exception) {
-                reader.reset()
-            }
-        }
-        return null
-    }
+    fun decode(source: LuminanceSource): String? = scan(source) ?: scan(source.invert())
+
+    private fun scan(source: LuminanceSource): String? =
+        runCatching { MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text }.getOrNull()
+
+    /**
+     * Tries every set of three possible corners instead of the best one only.
+     * Too slow for the camera, where the next frame is another chance anyway.
+     */
+    private fun scanThoroughly(source: LuminanceSource): String? =
+        runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(HybridBinarizer(source)), hints).first().text }.getOrNull()
 
     /** Reads a QR code from a picture (e.g. a screenshot someone sent). */
     fun decodeImage(context: Context, uri: Uri): String? = runCatching {
@@ -84,7 +99,8 @@ object Qr {
         } ?: return null
         val px = IntArray(bmp.width * bmp.height)
         bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-        decode(RGBLuminanceSource(bmp.width, bmp.height, px))
+        val source = RGBLuminanceSource(bmp.width, bmp.height, px)
+        decode(source) ?: scanThoroughly(source) ?: scanThoroughly(source.invert())
     }.getOrNull()
 
     private const val BLACK = 0xFF000000.toInt()

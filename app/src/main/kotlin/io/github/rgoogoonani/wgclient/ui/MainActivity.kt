@@ -21,18 +21,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.data.ThemeMode
 import io.github.rgoogoonani.wgclient.ui.qr.Qr
 import io.github.rgoogoonani.wgclient.ui.theme.WgTheme
 import io.github.rgoogoonani.wgclient.ui.theme.isDark
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Things only the activity can do (permissions, pickers, other apps). */
 class UiActions(
@@ -47,6 +53,8 @@ class UiActions(
     val importBackup: () -> Unit,
     val openUrl: (String) -> Unit,
     val openVpnSettings: () -> Unit,
+    /** Hands a downloaded update to Android's installer. */
+    val install: (File) -> Unit,
 )
 
 val LocalActions = staticCompositionLocalOf<UiActions> { error("UiActions not provided") }
@@ -113,6 +121,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
                     .onFailure { runCatching { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }
             },
+            install = ::install,
         )
     }
 
@@ -121,6 +130,15 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
+        if (BuildConfig.UPDATES) lifecycleScope.launch {
+            // Android opens the installer only from a window the user is looking at.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { vm.g.updater.installs.collect(::install) }
+                // The background job may be held back for days by the phone's battery saver.
+                delay(UPDATE_CHECK_DELAY_MS)
+                vm.checkForUpdateIfDue()
+            }
+        }
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val theme = settings?.theme ?: ThemeMode.SYSTEM
@@ -148,6 +166,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         intent ?: return
         when (intent.action) {
+            ACTION_UPDATE -> vm.showUpdate(true)
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return
                 when (data.scheme) {
@@ -190,6 +209,13 @@ class MainActivity : AppCompatActivity() {
         } else runCatching { vpnPermission.launch(consent) }.onFailure { vm.say(R.string.error_permission) }
     }
 
+    private fun install(file: File) {
+        val open = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(FileProvider.getUriForFile(this, "$packageName.files", file), "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(open) }.onFailure { vm.say(R.string.update_no_installer) }
+    }
+
     private fun clipboardText(): String? {
         val cm = getSystemService(ClipboardManager::class.java) ?: return null
         val clip = cm.primaryClip ?: return null
@@ -208,5 +234,13 @@ class MainActivity : AppCompatActivity() {
         }
         cm.setPrimaryClip(clip)
         if (Build.VERSION.SDK_INT < 33) vm.say(R.string.copied)
+    }
+
+    companion object {
+        /** Opens the page of the new version (from its notification). */
+        const val ACTION_UPDATE = "io.github.rgoogoonani.wgclient.UPDATE"
+
+        /** The first seconds belong to what the app was opened for. */
+        private const val UPDATE_CHECK_DELAY_MS = 5_000L
     }
 }

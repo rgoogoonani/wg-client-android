@@ -14,11 +14,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rgoogoonani.wgclient.core.engine.MeasureTarget
 import io.github.rgoogoonani.wgclient.core.engine.ProbeResult
 import io.github.rgoogoonani.wgclient.core.quality.Hop
+import io.github.rgoogoonani.wgclient.core.update.Releases
+import io.github.rgoogoonani.wgclient.core.update.Version
 import io.github.rgoogoonani.wgclient.data.VpnConfig
 import io.github.rgoogoonani.wgclient.quality.Tester
 import io.github.rgoogoonani.wgclient.tile.VpnTileService
 import io.github.rgoogoonani.wgclient.ui.qr.Qr
+import io.github.rgoogoonani.wgclient.update.UpdateProblem
+import io.github.rgoogoonani.wgclient.update.UpdateStatus
+import io.github.rgoogoonani.wgclient.update.Updater
 import io.github.rgoogoonani.wgclient.util.AppLanguage
+import io.github.rgoogoonani.wgclient.util.Http
 import io.github.rgoogoonani.wgclient.vpn.Notifications
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import io.github.rgoogoonani.wgclient.widget.StatusWidgetReceiver
@@ -42,6 +48,83 @@ class FeaturesE2eTest : E2eBase() {
 
     private fun file(name: String, bytes: ByteArray): Uri =
         Uri.fromFile(File(app.cacheDir, name).apply { writeBytes(bytes) })
+
+    // --- newer versions of the app
+
+    private fun updater(installed: String, source: Releases.Source? = null): Updater {
+        val dir = File(app.cacheDir, "update-test").apply { deleteRecursively() }
+        val state = File(app.cacheDir, "update-test.json").apply { delete() }
+        val v = Version.parse(installed)
+        return if (source == null) Updater(app, g.scope, g.log, installed = v, stateFile = state, dir = dir)
+        else Updater(app, g.scope, g.log, source, v, stateFile = state, dir = dir)
+    }
+
+    private fun Updater.downloaded(seconds: Int): UpdateStatus {
+        download()
+        return eventually("the download", seconds, { status.value }) { it.progress == null && (it.file != null || it.problem != null) }
+    }
+
+    /** The API refuses, so the version comes from the feed; the download breaks off twice. */
+    @Test
+    fun updateOnABadConnection() {
+        control("/updates?mode=bad")
+        try {
+            val u = updater("1.0.0")
+            assertTrue(runBlocking { u.check() })
+            assertEquals("1.0.1", u.status.value.available?.version.toString())
+            val done = u.downloaded(60)
+            assertEquals(null, done.problem)
+            assertEquals("Green-Ping-Client-1.0.1-x86_64.apk", done.file?.name)
+            // The installed version is not offered again, and the file goes.
+            assertEquals(null, Updater(app, g.scope, g.log, installed = Version.parse("1.0.1"), stateFile = File(app.cacheDir, "update-test.json"), dir = done.file!!.parentFile!!).status.value.available)
+            assertTrue(!done.file.exists())
+        } finally {
+            control("/updates?mode=none")
+        }
+    }
+
+    @Test
+    fun damagedUpdateIsThrownAway() {
+        control("/updates?mode=damaged")
+        try {
+            val u = updater("1.0.0")
+            assertTrue(runBlocking { u.check() })
+            assertTrue("آپدیت" in Releases.changes(u.status.value.available!!.notes, "fa"))
+            assertEquals(UpdateProblem.DAMAGED, u.downloaded(60).problem)
+            assertEquals(emptyList(), File(app.cacheDir, "update-test").list().orEmpty().toList())
+        } finally {
+            control("/updates?mode=none")
+        }
+    }
+
+    @Test
+    fun noUpdateAndNoServer() {
+        val u = updater("1.0.0")
+        assertTrue(u.due())
+        assertTrue(runBlocking { u.check() })
+        assertEquals(null, u.status.value.available)
+        assertTrue(!u.due())
+        val unreachable = updater("1.0.0", Releases.Source("http://$host:1/api", "http://$host:1/releases"))
+        assertTrue(!runBlocking { unreachable.check() })
+        assertEquals(UpdateProblem.CHECK, unreachable.status.value.problem)
+    }
+
+    /** The real releases: found over the API and the feed, downloaded and verified. */
+    @Test
+    fun updateFromGitHub() {
+        val u = updater("1.0.0-beta.1", Releases.GITHUB)
+        val answered = runBlocking { u.check() }
+        g.log.snapshot().filter { " update " in "$it" }.forEach { note("$it") }
+        assertTrue(answered, "GitHub did not answer")
+        val found = u.status.value.available!!
+        assertTrue(found.version > Version.parse("1.0.0-beta.3")!!, "found $found")
+        note("GitHub offers ${found.version}")
+        val done = u.downloaded(180)
+        assertEquals(null, done.problem)
+        val apk = app.packageManager.getPackageArchiveInfo(done.file!!.path, 0)!!
+        assertEquals(found.version.toString(), apk.versionName)
+        assertTrue("/releases/tag/" in Http.getText(Releases.GITHUB.feed))
+    }
 
     // --- import
 

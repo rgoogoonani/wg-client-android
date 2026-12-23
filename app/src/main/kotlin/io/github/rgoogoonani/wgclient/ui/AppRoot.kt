@@ -69,6 +69,7 @@ import io.github.rgoogoonani.wgclient.ui.screens.LogsScreen
 import io.github.rgoogoonani.wgclient.ui.screens.QrScanScreen
 import io.github.rgoogoonani.wgclient.ui.screens.QualityScreen
 import io.github.rgoogoonani.wgclient.ui.screens.SettingsScreen
+import io.github.rgoogoonani.wgclient.ui.screens.UpdateSheet
 import io.github.rgoogoonani.wgclient.ui.screens.UsageScreen
 import io.github.rgoogoonani.wgclient.ui.theme.Brand
 import io.github.rgoogoonani.wgclient.ui.theme.LocalGlass
@@ -144,6 +145,8 @@ fun AppRoot(vm: MainViewModel) {
             if (sub == null) BottomBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
             Toasts(vm, Modifier.align(Alignment.TopCenter))
             if (importOpen) ImportSheet(vm, nav, onDismiss = { importOpen = false })
+            val updateOpen by vm.updateOpen.collectAsStateWithLifecycle()
+            if (updateOpen) UpdateSheet(vm)
             val link by vm.link.collectAsStateWithLifecycle()
             link?.let {
                 val from = if (it.startsWith("vpn:")) "" else "\n\n$it"

@@ -339,7 +339,15 @@ class TunnelService : VpnService(), TunHost {
         val run = EngineRun()
         engineRun = run
         engine = e
-        e.start(this) { state -> onEngineState(run, cfg, state) }
+        e.start(HostOf(run)) { state -> onEngineState(run, cfg, state) }
+    }
+
+    /**
+     * The service as one engine sees it. An engine that was given up while it
+     * asked for its tun must not put that in the place of its successor's.
+     */
+    private inner class HostOf(private val run: EngineRun) : TunHost by this@TunnelService {
+        override fun openTun(spec: TunSpec) = openTun(spec) { run === engineRun }
     }
 
     private fun onEngineState(run: EngineRun, cfg: VpnConfig, state: EngineState) {
@@ -540,6 +548,8 @@ class TunnelService : VpnService(), TunHost {
         holdTun(null, null)
     }
 
+    private val opening = Any()
+
     @Synchronized
     private fun holdTun(next: ParcelFileDescriptor?, plan: TunPlan?) {
         val old = tun
@@ -564,8 +574,15 @@ class TunnelService : VpnService(), TunHost {
 
     // --- TunHost
 
-    override fun openTun(spec: TunSpec): ParcelFileDescriptor? {
+    override fun openTun(spec: TunSpec): ParcelFileDescriptor? = openTun(spec) { true }
+
+    /** One at a time: Android replaces the tun of whoever was first. */
+    private fun openTun(spec: TunSpec, wanted: () -> Boolean): ParcelFileDescriptor? {
         val plan = TunPlanner.plan(spec, options)
+        return synchronized(opening) { if (wanted()) openTun(plan, wanted) else null }
+    }
+
+    private fun openTun(plan: TunPlan, wanted: () -> Boolean): ParcelFileDescriptor? {
         // Reconnecting, or another server of the same provider: Android takes a moment to replace one tun by another, and
         // traffic goes around the VPN meanwhile. The tun that is still open does just as well.
         reuseTun(plan)?.let { return it }
@@ -593,9 +610,17 @@ class TunnelService : VpnService(), TunHost {
         )
         networksBeforeTun = vpnNetworks.value
         val pfd = b.establish() ?: return null
-        tunName = interfaceOf(pfd)
-        holdTun(pfd.dup(), plan)
-        return pfd
+        val held = synchronized(this) {
+            wanted().also {
+                if (it) {
+                    tunName = interfaceOf(pfd)
+                    holdTun(pfd.dup(), plan)
+                }
+            }
+        }
+        // Disconnected meanwhile: a tun without an engine would cut the phone off.
+        if (!held) pfd.close()
+        return pfd.takeIf { held }
     }
 
     override fun resolve(host: String): List<IpAddress> {
