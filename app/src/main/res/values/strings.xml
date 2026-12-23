@@ -253,6 +253,7 @@
     <string name="update_installed">Installed: %1$s</string>
     <string name="update_install">Download and install</string>
     <string name="update_install_ready">Install</string>
+    <string name="update_allow">The first time, Android asks for permission to install: tap Settings, switch it on and come back.</string>
     <string name="update_later">Later</string>
     <string name="update_browser">Download in browser</string>
     <string name="update_downloading">Downloading…</string>

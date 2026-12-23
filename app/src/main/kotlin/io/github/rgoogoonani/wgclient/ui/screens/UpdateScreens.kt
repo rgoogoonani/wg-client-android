@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -142,6 +143,11 @@ fun UpdateSheet(vm: MainViewModel) {
                     stringResource(if (u.file != null) R.string.update_install_ready else R.string.update_install),
                     { vm.g.updater.download() }, Modifier.fillMaxWidth(), accent = Brand.Green,
                 )
+                // Android asks this once per app that installs others.
+                val context = LocalContext.current
+                if (remember(u) { !context.packageManager.canRequestPackageInstalls() }) {
+                    Text(stringResource(R.string.update_allow), color = glass.textDim, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = vm::updateLater) { Text(stringResource(R.string.update_later)) }
                     TextButton(onClick = { actions.openUrl(vm.g.updater.page(new)) }) { Text(stringResource(R.string.update_browser)) }

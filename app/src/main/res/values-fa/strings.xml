@@ -237,6 +237,7 @@
     <string name="update_installed">نسخه فعلی: \u2066%1$s\u2069</string>
     <string name="update_install">دانلود و نصب</string>
     <string name="update_install_ready">نصب</string>
+    <string name="update_allow">بار اول، اندروید اجازه نصب می‌خواهد: «تنظیمات» را بزنید، اجازه را روشن کنید و برگردید.</string>
     <string name="update_later">بعداً</string>
     <string name="update_browser">دانلود با مرورگر</string>
     <string name="update_downloading">در حال دانلود…</string>

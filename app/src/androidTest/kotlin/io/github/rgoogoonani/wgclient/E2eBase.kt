@@ -64,6 +64,7 @@ abstract class E2eBase {
 
     private fun reset() = runBlocking {
         disconnect()
+        awaitHost()
         control("/unblock")
         g.configs.listSubscriptions().forEach { g.configs.deleteSubscription(it.id, withConfigs = true) }
         g.configs.delete(g.configs.list().map { it.id })
@@ -98,7 +99,9 @@ abstract class E2eBase {
 
     /** True while the phone has a tunnel interface (a leaked engine keeps one alive). */
     protected fun tunnelUp(): Boolean =
-        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { it.name.startsWith("tun") && it.isUp }
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            // One that goes away just now can no longer be asked.
+            .any { it.name.startsWith("tun") && runCatching { it.isUp }.getOrDefault(false) }
 
     /** A measurement for the results (e2e/summary.py prints it). */
     protected fun note(text: String) {
@@ -119,6 +122,14 @@ abstract class E2eBase {
         val head = text.indexOf("\r\n\r\n")
         check(head > 0 && text.substringBefore("\r\n").contains(" 200")) { "bad answer: ${text.take(80)}" }
         all.copyOfRange(head + 4, all.size)
+    }
+
+    /** Wi-Fi that was just switched back on takes a while on the emulator, and Android is offline meanwhile. */
+    private fun awaitHost() {
+        val start = System.currentTimeMillis()
+        eventually("the test server is reachable", 60, { runCatching { http(host, "/ip") }.exceptionOrNull()?.message }) { it == null }
+        val ms = System.currentTimeMillis() - start
+        if (ms > 2000) note("the phone was offline for $ms ms before or after ${testName.methodName}")
     }
 
     protected fun control(path: String): String = http(host, path).decodeToString()
