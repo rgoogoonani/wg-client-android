@@ -34,7 +34,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.core.update.Releases
@@ -145,7 +147,9 @@ fun UpdateSheet(vm: MainViewModel) {
                 )
                 // Android asks this once per app that installs others.
                 val context = LocalContext.current
-                if (remember(u) { !context.packageManager.canRequestPackageInstalls() }) {
+                // Asked again after a visit to Android's settings.
+                val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+                if (remember(lifecycle) { !context.packageManager.canRequestPackageInstalls() }) {
                     Text(stringResource(R.string.update_allow), color = glass.textDim, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

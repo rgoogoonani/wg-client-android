@@ -44,17 +44,25 @@ adb shell am start -W -n $MAIN >/dev/null
 sleep 8 # The check comes 5 seconds after the window.
 adb shell am start -W -n $MAIN -a io.github.rgoogoonani.wgclient.UPDATE >/dev/null
 check "the new version is offered" tap 60 "دانلود و نصب" "Download and install"
-# Android asks once whether this app may install others; its switch is turned on for the user here.
+# Android asks once whether this app may install others.
 if tap 20 "Settings" "SETTINGS"; then
-  sleep 2
-  adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
-  adb shell input keyevent BACK
+  # Up to Android 10 the installer only goes on when the switch itself was used.
+  check "Android lets the app install others" tap 30 "Allow from this source"
+  for _ in $(seq 5); do
+    sleep 2
+    adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
+    adb exec-out cat /data/local/tmp/ui.xml | python3 "$HERE/find.py" "Allow from this source" >/dev/null || break
+    adb shell input keyevent BACK
+  done
 else
   echo "        Android did not ask about installing apps"
 fi
 check "Android's installer asks" tap 60 "Update" "UPDATE" "Install" "INSTALL"
 check "the app has updated itself" wait_for 90 is_new || adb logcat -d | grep -iE "PackageInstaller|PackageManager|GreenPing" | tail -30 | cut -c1-220 | sed 's/^/        /'
 mode none
+# The VPN was off before the update, so it stays off.
+sleep 5
+check "the VPN stays off" [ "$(adb shell sh /data/local/tmp/who.sh 203.0.113.10 | tr -d '\r')" = 203.0.113.10 ]
 adb shell am start -W -n $MAIN >/dev/null
 # The button is only there while there is a config.
 check "the config is still there" tap 30 "اتصال" "Connect"

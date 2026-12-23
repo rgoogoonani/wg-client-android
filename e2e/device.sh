@@ -72,4 +72,6 @@ expect "always-on VPN comes back after a crash" 10.8.1. 90
 adb shell settings delete secure always_on_vpn_app >/dev/null
 adb shell settings delete secure always_on_vpn_lockdown >/dev/null
 adb logcat -d >"$OUT/logcat-alwayson.txt"
+# Until then Android starts the always-on VPN again after every update of the app.
+reboot
 exit $FAILED
