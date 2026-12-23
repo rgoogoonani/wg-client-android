@@ -34,14 +34,14 @@ class VpnE2eTest : E2eBase() {
         assertVia(subnet, ::appPath, "this app")
         assertVia(subnet, ::shellPath, "another app")
 
-        val code = eventually("the real internet through $name", 20, {
+        // Any answer will do: it came over DNS and verified TLS, and Cloudflare turns some CI addresses away with 403.
+        eventually("the real internet through $name", 20, {
             runCatching {
                 (URL("https://cp.cloudflare.com/generate_204").openConnection() as HttpURLConnection).run {
                     connectTimeout = 5000; readTimeout = 5000; responseCode
                 }
             }.getOrElse { it.toString() }
-        }) { it == 204 }
-        assertEquals(204, code)
+        }) { it is Int }
 
         assertEquals(3_000_000, http(ABROAD, "/bytes?n=3000000", timeoutMs = 20_000).size)
         eventually("live session counter", 10, { g.vpn.live.value.sessionRx }) { it >= 3_000_000 }

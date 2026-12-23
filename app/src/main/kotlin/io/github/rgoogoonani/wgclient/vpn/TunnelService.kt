@@ -218,6 +218,9 @@ class TunnelService : VpnService(), TunHost {
                 try {
                     startEngine(cfg)
                     if (awaitConnected(cfg)) {
+                        // From here on the user expects it to come back, also when the process dies right now.
+                        graph.settings.update { it.copy(lastConnectedConfigId = cfg.id, selectedConfigId = cfg.id) }
+                        ComebackService.start(this)
                         awaitRouting()
                         connected = cfg
                         break
@@ -242,8 +245,6 @@ class TunnelService : VpnService(), TunHost {
             if (connected != null) {
                 round = 0
                 wanted = connected.id
-                graph.settings.update { it.copy(lastConnectedConfigId = connected.id, selectedConfigId = connected.id) }
-                ComebackService.start(this)
                 val end = monitor(connected, settings)
                 if (!settings.autoReconnect) return fail(connected, end.error, end.message, me)
                 lost = connected
