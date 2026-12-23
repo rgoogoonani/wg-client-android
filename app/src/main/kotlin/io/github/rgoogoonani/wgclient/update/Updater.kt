@@ -132,7 +132,18 @@ class Updater(
         }
     }
 
-    private fun releases(): List<Release>? =
+    private suspend fun releases(): List<Release>? {
+        val start = System.nanoTime()
+        return askForReleases() ?: run {
+            // No answer within seconds: often a phone that is just changing networks.
+            // One that waited for a blocked server doesn't get a second wait.
+            if (System.nanoTime() - start > QUICK_NS) return null
+            delay(RETRY_PAUSE_MS)
+            askForReleases()
+        }
+    }
+
+    private fun askForReleases(): List<Release>? =
         runCatching { Releases.parseApi(Http.getText(source.api)) }
             .recoverCatching {
                 log.add("update", "release list: ${it.message?.take(120)}, trying the feed")
@@ -257,6 +268,7 @@ class Updater(
         const val RETRY_MS = 30 * 60_000L
         private const val TRIES = 4
         private const val RETRY_PAUSE_MS = 2_000L
+        private const val QUICK_NS = 5_000_000_000L
 
         private fun defaultSource(): Releases.Source = BuildConfig.UPDATE_HOST.let {
             if (it.isEmpty()) Releases.GITHUB else Releases.Source(api = "$it/api", page = "$it/releases")

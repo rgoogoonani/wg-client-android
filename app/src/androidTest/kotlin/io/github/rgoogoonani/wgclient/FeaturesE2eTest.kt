@@ -113,7 +113,9 @@ class FeaturesE2eTest : E2eBase() {
     @Test
     fun updateFromGitHub() {
         val u = updater("1.0.0-beta.1", Releases.GITHUB)
-        assertTrue(runBlocking { u.check() })
+        val answered = runBlocking { u.check() }
+        g.log.snapshot().filter { " update " in "$it" }.forEach { note("$it") }
+        assertTrue(answered, "GitHub did not answer")
         val found = u.status.value.available!!
         assertTrue(found.version > Version.parse("1.0.0-beta.3")!!, "found $found")
         note("GitHub offers ${found.version}")
