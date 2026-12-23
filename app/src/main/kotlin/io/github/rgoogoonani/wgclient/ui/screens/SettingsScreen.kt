@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
@@ -146,10 +145,14 @@ fun SettingsScreen(vm: MainViewModel, nav: Nav) {
             ClickRow(stringResource(R.string.backup_import), null, Icons.Rounded.Restore, onClick = actions.importBackup)
         }
 
+        if (BuildConfig.UPDATES) {
+            SectionTitle(stringResource(R.string.section_updates))
+            Card { UpdateSettings(vm, s) }
+        }
+
         SectionTitle(stringResource(R.string.section_help))
         Card {
             ClickRow(stringResource(R.string.logs), stringResource(R.string.logs_hint), Icons.AutoMirrored.Rounded.Subject) { nav.open(Sub.LOGS) }
-            ClickRow(stringResource(R.string.downloads), RELEASES_URL.removePrefix("https://"), Icons.Rounded.Download) { actions.openUrl(RELEASES_URL) }
             ClickRow(stringResource(R.string.licenses), null, Icons.Rounded.Gavel) { licenses = true }
             ClickRow(
                 stringResource(R.string.about),

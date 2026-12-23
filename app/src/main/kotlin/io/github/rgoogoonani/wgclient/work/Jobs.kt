@@ -1,6 +1,9 @@
 package io.github.rgoogoonani.wgclient.work
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -10,7 +13,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.graph
+import io.github.rgoogoonani.wgclient.util.AppLanguage
+import io.github.rgoogoonani.wgclient.vpn.Notifications
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import java.util.concurrent.TimeUnit
 
@@ -26,6 +32,11 @@ object Jobs {
         wm.enqueueUniquePeriodicWork(
             "subscriptions", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SubscriptionWorker>(6, TimeUnit.HOURS).setConstraints(online).build()
+        )
+        if (BuildConfig.UPDATES) wm.enqueueUniquePeriodicWork(
+            "updates", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS).setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES).build()
         )
     }
 
@@ -73,6 +84,25 @@ class SubscriptionWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
+/** Looks for a newer version of the app and tells about it once. */
+class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val g = applicationContext.graph
+        if (!g.settings.current().autoUpdateCheck) return Result.success()
+        if (g.updater.due()) {
+            if (gaming(g)) return Result.retry()
+            if (!g.updater.check()) return Result.retry()
+        }
+        // Whoever has the app open sees it on the home page.
+        val open = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        val new = g.updater.status.value.available
+        if (new != null && !open && g.updater.shouldNotify()) {
+            Notifications.update(AppLanguage.wrap(applicationContext), new.version.toString())
+        }
+        return Result.success()
+    }
+}
+
 /** Gaming mode pauses background downloads so nothing competes with the match. */
-private fun gaming(g: io.github.rgoogoonani.wgclient.AppGraph): Boolean =
+fun gaming(g: io.github.rgoogoonani.wgclient.AppGraph): Boolean =
     (g.vpn.status.value as? VpnStatus.Connected)?.mode == io.github.rgoogoonani.wgclient.data.UsageMode.GAMING

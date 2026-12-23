@@ -36,4 +36,6 @@ fi
 adb logcat -d >"$OUT/logcat.txt"
 adb pull /data/local/tmp/shots "$OUT/shots" >/dev/null 2>&1
 [ $# -gt 0 ] || "$HERE/device.sh" "$APP" "$OUT" || STATUS=1
+# Last: it leaves the newer version installed.
+[ $# -gt 0 ] || "$HERE/update.sh" "$OUT" || STATUS=1
 exit $STATUS

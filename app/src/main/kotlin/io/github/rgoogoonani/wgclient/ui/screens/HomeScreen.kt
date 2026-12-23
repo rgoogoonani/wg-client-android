@@ -110,6 +110,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle(stringResource(R.string.app_name))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            UpdateCard(vm)
             GlassSegmented(
                 options = listOf(stringResource(R.string.mode_everyday), stringResource(R.string.mode_gaming)),
                 selected = if (s.mode == UsageMode.GAMING) 1 else 0,

@@ -18,6 +18,7 @@ import io.github.rgoogoonani.wgclient.data.UsageStore
 import io.github.rgoogoonani.wgclient.importer.Importer
 import io.github.rgoogoonani.wgclient.quality.LineMonitor
 import io.github.rgoogoonani.wgclient.quality.Tester
+import io.github.rgoogoonani.wgclient.update.Updater
 import io.github.rgoogoonani.wgclient.util.LogStore
 import io.github.rgoogoonani.wgclient.util.Months
 import io.github.rgoogoonani.wgclient.vpn.Notifications
@@ -55,6 +56,7 @@ class AppGraph(val context: Context) {
     val tester = Tester(context, log)
     val importer = Importer(context, configs, log)
     val backup = BackupManager(context, configs, settings)
+    val updater = Updater(context, scope, log)
 
     /** What the line monitor looks at, for the given settings and VPN state. */
     fun monitorTargets(s: AppSettings?, st: VpnStatus, all: List<VpnConfig>): MonitorTargets {

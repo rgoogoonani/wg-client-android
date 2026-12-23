@@ -22,8 +22,10 @@ import io.github.rgoogoonani.wgclient.quality.LineMonitor
 import io.github.rgoogoonani.wgclient.quality.MonitorTargets
 import io.github.rgoogoonani.wgclient.quality.Tester
 import io.github.rgoogoonani.wgclient.vpn.GamingApps
+import io.github.rgoogoonani.wgclient.vpn.Notifications
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import io.github.rgoogoonani.wgclient.work.Jobs
+import io.github.rgoogoonani.wgclient.work.gaming
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -100,6 +102,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(configId: Long) = updateSettings { it.copy(selectedConfigId = configId) }
+
+    // --- newer versions of the app
+
+    val update = g.updater.status
+
+    /** The page of the new version is open. */
+    private val _updateOpen = MutableStateFlow(false)
+    val updateOpen: StateFlow<Boolean> = _updateOpen.asStateFlow()
+
+    fun showUpdate(open: Boolean) {
+        _updateOpen.value = open
+        if (open) Notifications.cancelUpdate(ctx)
+    }
+
+    fun checkForUpdateIfDue() {
+        if (settings.value?.autoUpdateCheck == true && g.updater.due() && !gaming(g)) g.scope.launch { g.updater.check() }
+    }
+
+    /** The button in the settings: always says what came out. */
+    fun checkForUpdate() = viewModelScope.launch {
+        if (update.value.checking) return@launch
+        when {
+            !g.updater.check() -> say(R.string.update_check_failed)
+            update.value.available == null -> say(R.string.update_latest)
+            else -> showUpdate(true)
+        }
+    }
+
+    fun updateLater() {
+        g.updater.later()
+        showUpdate(false)
+    }
 
     // --- configs
 

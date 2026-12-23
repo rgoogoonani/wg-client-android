@@ -15,6 +15,13 @@ class DeviceSetupE2eTest : E2eBase() {
         settings { it.copy(connectOnBoot = true, smartConnect = false, selectedConfigId = c.id) }
     }
 
+    /** e2e/update.sh: a config to find again after the update. */
+    @Test
+    fun readyForAnUpdate() {
+        val c = add(config("wg"), "kept")
+        settings { it.copy(connectOnBoot = false, smartConnect = false, selectedConfigId = c.id) }
+    }
+
     @Test
     fun alwaysOnOnly() {
         val c = add(config("ovpn-udp"), "always on")

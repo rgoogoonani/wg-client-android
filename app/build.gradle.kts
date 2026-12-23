@@ -12,6 +12,8 @@ val signingProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// The app's own update check. Google Play forbids apps that update themselves: build for it with -Pupdates=false.
+val updates = project.findProperty("updates") != "false"
 fun signingValue(key: String, env: String): String? = System.getenv(env) ?: signingProps.getProperty(key)
 
 android {
@@ -32,6 +34,9 @@ android {
         testInstrumentationRunnerArguments += mapOf(
             "e2eHost" to (System.getenv("E2E_HOST") ?: ""),
         )
+        buildConfigField("boolean", "UPDATES", "$updates")
+        // Another place to look for releases, for the emulator tests.
+        buildConfigField("String", "UPDATE_HOST", "\"${project.findProperty("updateHost") ?: ""}\"")
     }
 
     signingConfigs {
@@ -52,6 +57,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // e2e/update.sh updates the debug app to a release build.
+            applicationIdSuffix = project.findProperty("idSuffix") as String?
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -82,6 +89,8 @@ android {
             // game-servers.json and iran-ips.txt, shared with the core tests.
             assets.directories.add(rootProject.file("data").path)
         }
+        // The permission to open the installer.
+        if (updates) listOf("debug", "release").forEach { getByName(it).manifest.srcFile("src/updates/AndroidManifest.xml") }
     }
 
     packaging {

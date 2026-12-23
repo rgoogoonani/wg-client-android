@@ -1,6 +1,8 @@
 package io.github.rgoogoonani.wgclient
 
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -17,6 +19,8 @@ import io.github.rgoogoonani.wgclient.core.net.IpAddress
 import io.github.rgoogoonani.wgclient.core.quality.Diagnosis
 import io.github.rgoogoonani.wgclient.core.quality.Hop
 import io.github.rgoogoonani.wgclient.core.quality.RollingWindow
+import io.github.rgoogoonani.wgclient.core.update.Release
+import io.github.rgoogoonani.wgclient.core.update.Version
 import io.github.rgoogoonani.wgclient.data.TestSummary
 import io.github.rgoogoonani.wgclient.data.ThemeMode
 import io.github.rgoogoonani.wgclient.data.UsageMode
@@ -26,6 +30,8 @@ import io.github.rgoogoonani.wgclient.quality.Probe
 import io.github.rgoogoonani.wgclient.ui.GameTestState
 import io.github.rgoogoonani.wgclient.ui.MainActivity
 import io.github.rgoogoonani.wgclient.ui.MainViewModel
+import io.github.rgoogoonani.wgclient.update.UpdateProblem
+import io.github.rgoogoonani.wgclient.update.UpdateStatus
 import io.github.rgoogoonani.wgclient.vpn.LiveStats
 import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
@@ -268,6 +274,57 @@ class WelcomeScreenshotTest : ScreenTestBase() {
             compose.waitForIdle()
             compose.onNodeWithText(str(R.string.import_file)).assertExists()
             shot("00b_import_fa_dark")
+        }
+    }
+}
+
+/** A newer version of the app: the card, its page and the settings. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h890dp-xxhdpi")
+class UpdateScreensTest : ScreenTestBase() {
+    private val notes = """
+        ## Green Ping Client
+
+        ### تغییرات بتا ۶
+        - **بررسی خودکار آپدیت:** نسخه جدید داخل برنامه خبر داده می‌شود و با یک دکمه نصب می‌شود.
+        - اتصال سریع‌تر OpenVPN روی اندروید ۸
+
+        ### وضعیت این نسخه
+        نباید دیده شود
+
+        ---
+
+        ### Changes
+        - **Updates** from inside the app
+    """.trimIndent()
+
+    @Test
+    fun newVersion() {
+        seed(ThemeMode.DARK)
+        val v = Version.parse("1.0.0-beta.6")!!
+        val file = "Green-Ping-Client-1.0.0-beta.6-universal.apk"
+        val new = UpdateStatus(available = Release(v, notes, mapOf(file to 31_079_092L)), checkedAt = now())
+        g.updater.show(new)
+        launch("fa").use {
+            shot("13_update_card_fa_dark")
+            compose.onNodeWithText(str(R.string.update_card_hint)).performClick()
+            compose.onNodeWithText("بررسی خودکار آپدیت:", substring = true).assertExists()
+            compose.onNodeWithText("نباید دیده شود", substring = true).assertDoesNotExist()
+            shot("14_update_fa_dark")
+            g.updater.show(new.copy(progress = 0.4f))
+            compose.onNodeWithText(str(R.string.cancel)).assertExists()
+            shot("14b_update_downloading_fa_dark")
+            g.updater.show(new.copy(problem = UpdateProblem.DOWNLOAD))
+            compose.onNodeWithText(str(R.string.update_download_failed)).assertExists()
+            shot("14c_update_failed_fa_dark")
+            // On the card and on the page over it.
+            compose.onAllNodesWithText(str(R.string.update_later)).onLast().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(str(R.string.update_card_hint)).assertDoesNotExist()
+            tab(str(R.string.tab_settings))
+            compose.onNodeWithText(str(R.string.about)).performScrollTo()
+            shot("15_update_settings_fa_dark")
         }
     }
 }

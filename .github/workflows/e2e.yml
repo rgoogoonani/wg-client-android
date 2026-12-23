@@ -48,8 +48,12 @@ jobs:
       - name: App, tests and test server
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          H=-PupdateHost=http://10.0.2.2:8099/updates
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest $H
+          # The version the app updates itself to: a release build with the same signature.
+          ./gradlew :app:assembleRelease -PidSuffix=.debug -PversionName=1.0.1 -PversionCode=2 $H
           mkdir -p out
+          cp app/build/outputs/apk/release/app-x86_64-release.apk out/update.apk
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk out/app.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk out/test.apk
           (cd native/awg && CGO_ENABLED=0 go build -o ../../out/awg-testserver ./cmd/testserver)
@@ -81,6 +85,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq openvpn > /dev/null
           chmod +x out/awg-testserver
+          mkdir -p /tmp/e2e && cp out/update.apk /tmp/e2e/
           sudo e2e/servers.sh start out/awg-testserver /tmp/e2e
       - name: Boot Android
         timeout-minutes: 10

@@ -6,6 +6,8 @@
 #   sudo e2e/servers.sh start <awg-testserver binary> <dir>
 #   sudo e2e/servers.sh stop <dir>
 #
+# <dir>/update.apk, if it exists, is offered to the app as version 1.0.1.
+#
 # The emulator reaches this machine as 10.0.2.2. Client configs land in
 # <dir>/configs, which host.py serves to the tests.
 set -euo pipefail

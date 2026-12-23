@@ -239,6 +239,26 @@
     <string name="backup_done">Backup saved</string>
     <string name="backup_restored">%1$d configs restored</string>
     <string name="backup_invalid">This is not a Green Ping Client backup.</string>
+    <string name="section_updates">App updates</string>
+    <string name="update_auto">Check automatically</string>
+    <string name="update_auto_hint">Twice a day. Nothing is installed without your OK.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the latest version</string>
+    <string name="update_check_failed">Couldn\'t check. Look at your internet connection and try again.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_card_hint">See what\'s new and install</string>
+    <string name="update_notification_text">Tap to see what\'s new and install it.</string>
+    <string name="update_title">New version: %1$s</string>
+    <string name="update_installed">Installed: %1$s</string>
+    <string name="update_install">Download and install</string>
+    <string name="update_install_ready">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_browser">Download in browser</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_download_failed">The download stopped. Try again, it goes on from where it was.</string>
+    <string name="update_damaged">The downloaded file was damaged and has been deleted. Try again.</string>
+    <string name="update_no_installer">Android\'s installer did not open.</string>
     <string name="section_help">Help</string>
     <string name="logs">Logs</string>
     <string name="logs_hint">For troubleshooting. Keys and passwords are never logged.</string>
@@ -247,7 +267,7 @@
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <string name="about_text">A simple AmneziaWG, WireGuard and OpenVPN client for everyday use and gaming.</string>
-    <string name="downloads">Get new version</string>
+    <string name="downloads">All versions</string>
     <string name="licenses">Open-source licenses</string>
 
     <!-- Apps screen -->

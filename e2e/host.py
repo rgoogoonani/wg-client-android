@@ -9,10 +9,17 @@ Port 8099 on every address of this machine:
   /unblock          lifts every block
   /restart?name=N   restarts an OpenVPN server
   /sub, /sub64, /sub.zip, /subset   subscription answers; /redirect -> /sub
+  /updates/...      stands in for GitHub's releases: /api, /releases.atom and
+                    /releases/download/TAG/FILE, which redirects to the file
+  /updates?mode=M   what it does: "none" (nothing new, the default), "ok",
+                    "bad" (the API refuses and downloads break off) or
+                    "damaged" (a file that does not match its checksum)
 Port 8097/udp echoes datagrams.
 """
 import base64
+import hashlib
 import io
+import json
 import os
 import signal
 import socket
@@ -25,6 +32,22 @@ from urllib.parse import parse_qs, urlparse
 
 DIR = sys.argv[1]
 blocked = []
+
+# The app version on offer: update.apk if there is one, else something to download.
+UPDATE_VERSION = "1.0.1"
+UPDATE_FILE = os.path.join(DIR, "update.apk")
+UPDATE = open(UPDATE_FILE, "rb").read() if os.path.isfile(UPDATE_FILE) else os.urandom(3_000_000)
+UPDATE_NOTES = """## Green Ping Client
+
+### تغییرات نسخه ۱.۰.۱
+- **آپدیت** از داخل برنامه
+
+---
+
+### Changes
+- **Updates** from inside the app
+"""
+update_mode = "none"
 
 
 def rule(op, port, direction):
@@ -58,7 +81,39 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def updates(self, path):
+        tag = "android-v" + UPDATE_VERSION
+        apk = f"Green-Ping-Client-{UPDATE_VERSION}-x86_64.apk"
+        here = "http://" + self.headers["Host"] + "/updates"
+        if path == "/api" and update_mode == "bad":
+            self.reply(b'{"message":"API rate limit exceeded"}', 403)
+        elif path == "/api":
+            files = [{"name": apk, "size": len(UPDATE)}, {"name": "SHA256SUMS.txt", "size": 100}]
+            new = [{"tag_name": tag, "draft": False, "body": UPDATE_NOTES, "assets": files}]
+            other = [{"tag_name": "windows-v9.0.0", "draft": False, "body": "", "assets": []}]
+            self.reply(json.dumps(other + (new if update_mode != "none" else [])).encode())
+        elif path == "/releases.atom":
+            self.reply(f'<feed><entry><link href="{here}/releases/tag/{tag}"/></entry></feed>'.encode())
+        elif path == f"/releases/download/{tag}/SHA256SUMS.txt":
+            self.reply(f"{hashlib.sha256(UPDATE).hexdigest()}  {apk}\n".encode())
+        elif path == f"/releases/download/{tag}/{apk}":
+            self.reply(b"", 302, Location=f"{here}/file")
+        elif path == "/file":
+            start = int((self.headers["Range"] or "bytes=0-")[6:].rstrip("-"))
+            body = UPDATE[start:]
+            if update_mode == "damaged":
+                body = bytes([body[0] ^ 1]) + body[1:]
+            self.send_response(206 if start else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            # A network that drops: a third of the file, then nothing.
+            self.wfile.write(body[: len(UPDATE) // 3 + 1] if update_mode == "bad" else body)
+            self.close_connection = True
+        else:
+            self.reply(b"", 404)
+
     def do_GET(self):
+        global update_mode
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/ip":
@@ -91,6 +146,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(zipped(["wg", "awg1", "awg2"]))
         elif u.path == "/subset":
             self.reply(zipped(["awg1"]))
+        elif u.path == "/updates":
+            update_mode = q["mode"]
+            self.reply(b"ok")
+        elif u.path.startswith("/updates/"):
+            self.updates(u.path[8:])
         elif u.path == "/redirect":
             self.reply(b"", 302, Location="/sub.zip")
         else:
