@@ -1,5 +1,6 @@
 package io.github.rgoogoonani.wgclient
 
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
@@ -56,8 +57,8 @@ abstract class E2eBase {
     @After
     fun baseTearDown() {
         if (host.isEmpty() || keepsData) return
-        shell("svc wifi enable")
-        shell("svc data enable")
+        svc("wifi enable")
+        svc("data enable")
         reset()
     }
 
@@ -78,6 +79,9 @@ abstract class E2eBase {
     protected fun shell(cmd: String): String =
         android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(cmd))
             .use { it.readBytes().toString(Charsets.UTF_8) }
+
+    /** Turns Wi-Fi or mobile data on and off. Android 8's shell may not, but the emulator has root. */
+    protected fun svc(what: String) = shell(if (Build.VERSION.SDK_INT < 28) "su 0 svc $what" else "svc $what")
 
     protected fun <T> eventually(what: String, seconds: Int = 20, read: () -> T, ok: (T) -> Boolean): T {
         val end = System.currentTimeMillis() + seconds * 1000L

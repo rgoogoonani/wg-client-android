@@ -93,7 +93,8 @@ class OpenVpnEngine(
         val stdout = thread(name = "ovpn-stdout", isDaemon = true) {
             runCatching {
                 p.inputStream.bufferedReader().forEachLine {
-                    host.log("openvpn: $it")
+                    // Once it is connected, the management interface sends the same lines.
+                    if (client == null) host.log("openvpn: $it")
                     if ("Options error: " in it) optionsError.compareAndSet(null, it.substringAfter("Options error: "))
                 }
             }
