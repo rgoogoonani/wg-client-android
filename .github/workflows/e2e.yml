@@ -7,6 +7,13 @@ on:
     branches: ["claude/**"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      api:
+        description: Android versions (API levels)
+        default: "[26, 29, 33, 36]"
+      tests:
+        description: 'Only some tests, e.g. "-e class io.github.rgoogoonani.wgclient.FeaturesE2eTest"'
+        default: ""
 
 concurrency:
   group: e2e-${{ github.sha }}
@@ -69,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 29, 33, 36]
+        api: ${{ fromJSON(inputs.api || '[26, 29, 33, 36]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -93,7 +100,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           PATH="$ANDROID_HOME/platform-tools:$PATH" e2e/emulator.sh ${{ matrix.api }}
       - name: Tests
-        run: e2e/run.sh out/app.apk out/test.apk results
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: e2e/run.sh out/app.apk out/test.apk results $TESTS
       - name: Server logs
         if: always()
         run: sudo cp -r /tmp/e2e/logs results/servers && sudo chown -R "$USER" results && cp /tmp/emulator.log results/ || true

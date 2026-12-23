@@ -3,6 +3,7 @@
 The real app on real Android versions, against real WireGuard, AmneziaWG 1/2/3.1
 and OpenVPN servers running on the emulator's host. The *Emulator* workflow runs
 all of it on Android 8, 10, 13 and 16 for every push.
+Started by hand (*Run workflow*), it can run only some tests on some versions.
 
 | File | What it does |
 | :- | :- |
