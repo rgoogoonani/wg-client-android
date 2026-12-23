@@ -47,7 +47,11 @@ class VpnController {
     private val _live = MutableStateFlow(LiveStats())
     val live: StateFlow<LiveStats> = _live.asStateFlow()
 
+    /** Asked to connect, but the service has not answered yet: a disconnect must reach it all the same. */
+    @Volatile private var starting = false
+
     internal fun set(s: VpnStatus) {
+        starting = false
         _status.value = s
     }
 
@@ -63,11 +67,12 @@ class VpnController {
         val i = Intent(context, TunnelService::class.java).setAction(TunnelService.ACTION_CONNECT)
         if (configId != null) i.putExtra(TunnelService.EXTRA_CONFIG, configId)
         if (unattended) i.putExtra(TunnelService.EXTRA_UNATTENDED, true)
+        starting = true
         ContextCompat.startForegroundService(context, i)
     }
 
     fun disconnect(context: Context) {
-        if (!status.value.isActive && status.value !is VpnStatus.Failed) return
+        if (!status.value.isActive && status.value !is VpnStatus.Failed && !starting) return
         context.startService(Intent(context, TunnelService::class.java).setAction(TunnelService.ACTION_DISCONNECT))
     }
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -28,6 +29,7 @@ import io.github.rgoogoonani.wgclient.core.stats.CounterTracker
 import io.github.rgoogoonani.wgclient.core.stats.SpeedMeter
 import io.github.rgoogoonani.wgclient.core.vpn.AppFilter
 import io.github.rgoogoonani.wgclient.core.vpn.TunOptions
+import io.github.rgoogoonani.wgclient.core.vpn.TunPlan
 import io.github.rgoogoonani.wgclient.core.vpn.TunPlanner
 import io.github.rgoogoonani.wgclient.core.vpn.TunSpec
 import io.github.rgoogoonani.wgclient.data.AppSettings
@@ -58,12 +60,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -96,8 +100,17 @@ class TunnelService : VpnService(), TunHost {
 
     /** The app's own handle on the tun, which outlives the engine using it. */
     private var tun: ParcelFileDescriptor? = null
+    private var tunPlan: TunPlan? = null
 
     private val network = MutableStateFlow<Network?>(null)
+
+    /** VPN networks the system has finished setting up, each with its interface. */
+    private val vpnNetworks = MutableStateFlow<Set<Pair<Network, String>>>(emptySet())
+    private var vpnCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** What [vpnNetworks] held before the last tun was opened; null once the new one is among them. */
+    @Volatile private var networksBeforeTun: Set<Pair<Network, String>>? = null
+    @Volatile private var tunName: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val lookups = Executors.newCachedThreadPool { r -> Thread(r, "dns").apply { isDaemon = true } }
     @Volatile private var lookup: CompletableFuture<List<IpAddress>>? = null
@@ -205,6 +218,7 @@ class TunnelService : VpnService(), TunHost {
                 try {
                     startEngine(cfg)
                     if (awaitConnected(cfg)) {
+                        awaitRouting()
                         connected = cfg
                         break
                     }
@@ -346,6 +360,18 @@ class TunnelService : VpnService(), TunHost {
             }
             EngineState.Connecting -> Unit
         }
+    }
+
+    /**
+     * The system sets up a new tun's network in the background, on older Androids for seconds.
+     * Until then traffic goes around the VPN, so nobody should be told that it is connected.
+     */
+    private suspend fun awaitRouting() {
+        val before = networksBeforeTun ?: return
+        if (vpnCallback == null) return
+        val ready = withTimeoutOrNull(ROUTING_TIMEOUT_MS) { vpnNetworks.first { now -> (now - before).any { (_, name) -> tunName == null || name == tunName } } } != null
+        networksBeforeTun = null
+        if (!ready) graph.log.add("vpn", "the system did not report the VPN network")
     }
 
     /** WireGuard has no "connected" event: the first handshake is the signal. */
@@ -506,20 +532,38 @@ class TunnelService : VpnService(), TunHost {
     /** Stops the engine and gives the phone its normal network back. */
     private fun closeTunnel() {
         stopEngine()
-        holdTun(null)
+        holdTun(null, null)
     }
 
     @Synchronized
-    private fun holdTun(next: ParcelFileDescriptor?) {
+    private fun holdTun(next: ParcelFileDescriptor?, plan: TunPlan?) {
         val old = tun
         tun = next
+        tunPlan = plan
         runCatching { old?.close() }
+    }
+
+    /** The name the kernel gave the tun ("iff: tun0"). */
+    private fun interfaceOf(tun: ParcelFileDescriptor): String? = runCatching {
+        File("/proc/self/fdinfo/${tun.fd}").readLines().firstOrNull { it.startsWith("iff:") }?.substringAfter(':')?.trim()
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** The open tun when it already is what [plan] asks for and the system still has it. */
+    @Synchronized
+    private fun reuseTun(plan: TunPlan): ParcelFileDescriptor? {
+        if (plan != tunPlan) return null
+        return runCatching {
+            NetworkInterface.getByInetAddress(plan.addresses.first().address.toInet())?.takeIf { it.isUp }?.let { tun?.dup() }
+        }.getOrNull()?.also { graph.log.add("vpn", "tun: kept") }
     }
 
     // --- TunHost
 
     override fun openTun(spec: TunSpec): ParcelFileDescriptor? {
         val plan = TunPlanner.plan(spec, options)
+        // Reconnecting, or another server of the same provider: Android takes a moment to replace one tun by another, and
+        // traffic goes around the VPN meanwhile. The tun that is still open does just as well.
+        reuseTun(plan)?.let { return it }
         val b = Builder()
             .setSession(current?.name ?: getString(R.string.app_name))
             .setMtu(plan.mtu)
@@ -542,8 +586,10 @@ class TunnelService : VpnService(), TunHost {
             "tun: ${plan.addresses.size} addr, ${plan.routes.size} routes, ${plan.excludedRoutes.size} excluded, " +
                 "apps +${plan.allowedApps.size}/-${plan.disallowedApps.size}, mtu ${plan.mtu}"
         )
+        networksBeforeTun = vpnNetworks.value
         val pfd = b.establish() ?: return null
-        holdTun(pfd.dup())
+        tunName = interfaceOf(pfd)
+        holdTun(pfd.dup(), plan)
         return pfd
     }
 
@@ -578,6 +624,23 @@ class TunnelService : VpnService(), TunHost {
         runCatching { cm.requestNetwork(req, cb) }
             .onSuccess { networkCallback = cb }
             .onFailure { graph.log.add("vpn", "cannot follow network changes: ${it.message}") }
+
+        val vpn = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        val vpnCb = object : ConnectivityManager.NetworkCallback() {
+            // Sent once the network is up, and when it moves to another interface.
+            override fun onLinkPropertiesChanged(network: Network, p: LinkProperties) {
+                val name = p.interfaceName ?: return
+                vpnNetworks.update { all -> all.filterTo(HashSet()) { it.first != network } + (network to name) }
+            }
+
+            override fun onLost(network: Network) {
+                vpnNetworks.update { all -> all.filterTo(HashSet()) { it.first != network } }
+            }
+        }
+        runCatching { cm.registerNetworkCallback(vpn, vpnCb) }.onSuccess { vpnCallback = vpnCb }
     }
 
     private var lastUsable: Network? = null
@@ -609,7 +672,9 @@ class TunnelService : VpnService(), TunHost {
     }
 
     override fun onDestroy() {
-        networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        for (cb in listOfNotNull(networkCallback, vpnCallback)) {
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+        }
         scope.cancel()
         lookup?.complete(emptyList())
         lookups.shutdown()
@@ -629,6 +694,7 @@ class TunnelService : VpnService(), TunHost {
         const val EXTRA_UNATTENDED = "unattended"
         private const val MAX_FAILOVER = 3
         private const val CONNECT_TIMEOUT_MS = 20_000L
+        private const val ROUTING_TIMEOUT_MS = 30_000L
         private const val LOOKUP_TIMEOUT_MS = 8_000L
         private const val MAX_PAUSE_MS = 45_000L
 

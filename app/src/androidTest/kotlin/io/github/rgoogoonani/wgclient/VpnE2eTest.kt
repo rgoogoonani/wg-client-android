@@ -59,7 +59,8 @@ class VpnE2eTest : E2eBase() {
         eventually("traffic inside", 60, ::shellPath) { it.startsWith("10.9.1.") }
         val inside = SystemClock.elapsedRealtime()
         note("connected after ${connected - start} ms, all traffic inside ${inside - connected} ms later")
-        assertTrue(inside - connected < 8000, "traffic went around the VPN for ${inside - connected} ms")
+        assertTrue(inside - connected < 2000, "traffic went around the VPN for ${inside - connected} ms")
+        assertTrue(connected - start < 10_000, "connecting took ${connected - start} ms")
         disconnect()
     }
 
@@ -77,8 +78,9 @@ class VpnE2eTest : E2eBase() {
         }
         val c = add(config("ovpn-auth"), "login")
         fun failure(): EngineError? {
+            val before = status
             g.vpn.connect(app, c.id)
-            val s = eventually("a clear failure", 40, { status }) { it is VpnStatus.Failed || it is VpnStatus.Connected }
+            val s = eventually("a clear failure", 40, { status }) { it !== before && (it is VpnStatus.Failed || it is VpnStatus.Connected) }
             return assertIs<VpnStatus.Failed>(s).error
         }
         assertEquals(EngineError.NEEDS_CREDENTIALS, failure())
@@ -211,10 +213,13 @@ class VpnE2eTest : E2eBase() {
             val c = add(config(name), name)
             connect(c)
             assertVia(subnet, ::appPath, name)
+            val outside = OutsideWatch()
             control("/restart?name=$name")
             eventually("$name notices", 40, { status }) { it is VpnStatus.Reconnecting }
             eventually("$name is connected again", 60, { status }) { it is VpnStatus.Connected }
             assertVia(subnet, ::appPath, "$name after the restart")
+            outside.stop()
+            assertTrue(ABROAD !in outside.seen, "traffic left the VPN while $name reconnected")
             disconnect()
         }
     }
@@ -224,30 +229,60 @@ class VpnE2eTest : E2eBase() {
         settings { it.copy(failover = false) }
         val c = add(config("wg") + "PersistentKeepalive = 5\n")
         connect(c)
+        val outside = OutsideWatch()
         control("/block?port=51821")
         // The session counts as dead 45 s after it stopped answering.
         eventually("the drop is noticed", 100, { status }) { it !is VpnStatus.Connected }
         // Longer than one connection attempt: the app must keep trying, not give up.
         Thread.sleep(30_000)
         assertTrue(status.isActive, "auto-reconnect gave up: $status")
-        val leaked = shellPath()
-        assertTrue(leaked != ABROAD, "traffic left the VPN while reconnecting")
         control("/unblock")
         eventually("connected again", 90, { status }) { it is VpnStatus.Connected }
         assertVia("10.9.1.", ::appPath, "after the server came back")
+        outside.stop()
+        assertTrue(ABROAD !in outside.seen, "traffic left the VPN while reconnecting")
     }
 
+    /**
+     * Android takes the old tun's routes away before it adds those of the new one. Only its own
+     * "block connections without VPN" (e2e/device.sh) covers that moment; the app keeps it short.
+     */
     @Test
-    fun switchingConfigsNeverLeaks() {
+    fun switchingConfigsLeavesNoGap() {
         val a = add(config("wg"), "a")
         val b = add(config("awg1"), "b")
         connect(a)
-        val seen = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
-        val stop = java.util.concurrent.atomic.AtomicBoolean()
-        val t = kotlin.concurrent.thread { while (!stop.get()) seen += runCatching { http(ABROAD, "/ip", timeoutMs = 1000).decodeToString() }.getOrDefault("-") }
+        val outside = OutsideWatch()
         repeat(3) { connect(b); connect(a) }
-        stop.set(true); t.join()
-        assertTrue(ABROAD !in seen, "requests left the VPN while switching: $seen")
+        val longest = outside.stop()
+        note("longest moment outside the VPN while switching: $longest ms, paths ${outside.seen}")
+        assertTrue(longest < 1500, "requests left the VPN for $longest ms while switching")
+    }
+
+    /** Asks for its own address all the time and measures for how long it is not the VPN's. */
+    private inner class OutsideWatch {
+        val seen: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet())
+        private var longest = 0L
+        @Volatile private var stopped = false
+        private val thread = kotlin.concurrent.thread {
+            var since = 0L
+            while (!stopped) {
+                val asked = SystemClock.elapsedRealtime()
+                val path = runCatching { http(ABROAD, "/ip", timeoutMs = 1000).decodeToString() }.getOrDefault("-")
+                seen += path
+                if (path == ABROAD) {
+                    if (since == 0L) since = asked
+                    longest = maxOf(longest, SystemClock.elapsedRealtime() - since)
+                } else since = 0
+            }
+        }
+
+        /** The longest time in milliseconds; 0 when nothing ever left the VPN. */
+        fun stop(): Long {
+            stopped = true
+            thread.join()
+            return longest
+        }
     }
 
     @Test

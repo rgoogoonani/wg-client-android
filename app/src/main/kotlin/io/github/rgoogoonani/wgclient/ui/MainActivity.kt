@@ -52,15 +52,15 @@ val LocalActions = staticCompositionLocalOf<UiActions> { error("UiActions not pr
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
 
-    private var pendingConnect: Long? = null
     private var cameraGranted: (() -> Unit)? = null
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == RESULT_OK) vm.connect(pendingConnect) else vm.say(R.string.error_permission)
-        pendingConnect = null
+        if (r.resultCode == RESULT_OK) vm.connect(vm.pendingConnect) else vm.say(R.string.error_permission)
+        vm.pendingConnect = null
     }
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Connecting goes on whatever the answer is. */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { askForVpn() }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) cameraGranted?.invoke() else vm.say(R.string.camera_denied)
@@ -164,16 +164,23 @@ class MainActivity : AppCompatActivity() {
         intent.action = null
     }
 
+    /** One question at a time: notifications (Android 13+), then the VPN, then connect. */
     private fun requestConnect(configId: Long?) {
-        if (Build.VERSION.SDK_INT >= 33 &&
+        vm.pendingConnect = configId
+        if (Build.VERSION.SDK_INT >= 33 && !vm.askedForNotifications &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            vm.askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else askForVpn()
+    }
+
+    private fun askForVpn() {
         val consent = vm.g.vpn.permissionIntent(this)
-        if (consent == null) vm.connect(configId)
-        else {
-            pendingConnect = configId
-            runCatching { vpnPermission.launch(consent) }.onFailure { vm.say(R.string.error_permission) }
-        }
+        if (consent == null) {
+            vm.connect(vm.pendingConnect)
+            vm.pendingConnect = null
+        } else runCatching { vpnPermission.launch(consent) }.onFailure { vm.say(R.string.error_permission) }
     }
 
     private fun clipboardText(): String? {

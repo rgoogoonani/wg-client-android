@@ -85,6 +85,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = viewModelScope.launch { g.settings.update(f) }
 
+    /** The config to connect to once Android's questions are answered; the window may be recreated meanwhile. */
+    var pendingConnect: Long? = null
+    var askedForNotifications = false
+
     fun connect(configId: Long? = null) = g.vpn.connect(ctx, configId)
     fun disconnect() = g.vpn.disconnect(ctx)
 

@@ -20,6 +20,9 @@ prepare() {
   sleep 4
 }
 reboot() {
+  # Settings reach the disk a few seconds after they are made.
+  sleep 5
+  adb shell sync
   adb reboot
   sleep 5
   for _ in $(seq 240); do
@@ -36,6 +39,9 @@ expect() {
     sleep 1
   done
   echo "FAILED  $1: requests arrive from '${got:-nowhere}', not $2*"
+  # What the app and the system said about it.
+  adb logcat -d | grep -E "GreenPing|(ActivityManager|ActivityTaskManager|Vpn|AndroidRuntime).*" \
+    | grep -E "GreenPing|wgclient|Vpn|lockdown|Exception" | grep -v " engine D " | tail -40 | cut -c1-260 | sed 's/^/        /'
   FAILED=1
 }
 kill_app() { adb shell run-as $PKG kill -9 "$(adb shell pidof $PKG | tr -d '\r')"; }

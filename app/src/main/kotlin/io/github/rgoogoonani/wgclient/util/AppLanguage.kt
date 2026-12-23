@@ -50,9 +50,15 @@ object AppLanguage {
         }
     }
 
-    /** Persian until the user picks a language: applied once, on the first start. */
+    /** At every start of the process. Persian until the user picks a language. */
     fun applyDefault(ctx: Context) {
         val p = prefs(ctx)
+        // AppCompat forgets a language set while no window was open (a start by the system),
+        // and the screens would then differ from the notifications.
+        val saved = p.getString(KEY_TAG, null)
+        if (Build.VERSION.SDK_INT < 33 && !saved.isNullOrEmpty()) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(saved))
+        }
         if (p.getBoolean(KEY_DEFAULTED, false)) return
         p.edit { putBoolean(KEY_DEFAULTED, true) }
         if (locales(ctx).isEmpty) set(ctx, "fa")
