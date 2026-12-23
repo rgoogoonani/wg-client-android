@@ -128,7 +128,10 @@ C
 }
 ovpn ovpn-udp udp 51831 1
 ovpn ovpn-tcp tcp-server 51832 2
-ovpn ovpn-auth udp 51833 3 "script-security 2" "auth-user-pass-verify $DIR/auth.sh via-file"
+ovpn ovpn-auth udp 51833 3 "script-security 2" "auth-user-pass-verify $DIR/auth.sh via-file" "auth-gen-token 3600"
+# Like a MikroTik router: one old cipher, no negotiation of a better one.
+ovpn ovpn-old tcp-server 51834 4 "data-ciphers AES-256-CBC" "auth SHA1"
+sed -i '/^remote-cert-tls/a cipher AES-256-CBC\nauth SHA1' "$DIR/configs/ovpn-old.ovpn"
 
 run host python3 "$HERE/host.py" "$DIR"
 for _ in $(seq 50); do curl -fs --noproxy '*' "http://127.0.0.1:8099/ip" >/dev/null && break; sleep 0.1; done

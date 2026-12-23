@@ -142,9 +142,10 @@ abstract class E2eBase {
     protected val status get() = g.vpn.status.value
 
     protected fun connect(c: VpnConfig? = null, seconds: Int = 30): VpnStatus.Connected {
+        val before = status
         g.vpn.connect(app, c?.id)
         val s = eventually("connect ${c?.name}", seconds, { status }) {
-            if (it is VpnStatus.Failed) fail("connect ${c?.name} failed: $it\n" + g.log.snapshot().takeLast(25).joinToString("\n"))
+            if (it is VpnStatus.Failed && it !== before) fail("connect ${c?.name} failed: $it\n" + g.log.snapshot().takeLast(25).joinToString("\n"))
             it is VpnStatus.Connected && (c == null || it.config.id == c.id)
         }
         return s as VpnStatus.Connected

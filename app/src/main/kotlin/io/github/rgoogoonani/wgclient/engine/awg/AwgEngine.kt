@@ -58,7 +58,7 @@ class AwgEngine(private val name: String, private val config: WgConfig) : Tunnel
         val stats = WgUapi.parseStats(dump)
         return Traffic(
             stats.sumOf { it.rxBytes }, stats.sumOf { it.txBytes }, stats.maxOfOrNull { it.lastHandshakeMillis } ?: 0,
-            WgUapi.unansweredHandshakes(dump),
+            WgUapi.unansweredHandshakes(dump), stats.size,
         )
     }
 

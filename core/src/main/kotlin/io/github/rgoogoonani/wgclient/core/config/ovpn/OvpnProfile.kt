@@ -83,6 +83,9 @@ data class OvpnProfile(
 
         private val LEGACY_CIPHERS = listOf("BF-", "CAST5-", "DES-", "DESX", "RC2-", "SEED-", "IDEA-")
 
+        /** What OpenVPN 2.7 offers when a config has no data-ciphers. */
+        private const val DEFAULT_DATA_CIPHERS = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
+
         /**
          * @param resolveFile returns the bytes of a file referenced by the
          *   profile (e.g. from the same folder of an imported zip), or null.
@@ -119,6 +122,14 @@ data class OvpnProfile(
             val legacyCipher = doc.all("cipher").plus(doc.all("data-ciphers-fallback"))
                 .flatMap { it.args }.any { c -> LEGACY_CIPHERS.any { c.uppercase().startsWith(it) } }
             if (legacyCipher && !doc.has("providers")) w.option("providers", "legacy", "default")
+            // Since OpenVPN 2.6 "cipher" alone is ignored: older servers (MikroTik, OpenVPN before 2.4)
+            // use that one and nothing else, so it has to be offered as well.
+            val cipher = doc.first("cipher")?.args?.firstOrNull()?.takeIf { !it.equals("none", ignoreCase = true) }
+            if (cipher != null) {
+                val offered = (doc.all("data-ciphers") + doc.all("ncp-ciphers")).lastOrNull()?.args?.firstOrNull() ?: DEFAULT_DATA_CIPHERS
+                if (offered.split(':').none { it.trimStart('?').equals(cipher, ignoreCase = true) }) w.option("data-ciphers", "$offered:$cipher")
+                if (!doc.has("data-ciphers-fallback")) w.option("data-ciphers-fallback", cipher)
+            }
             // Fail fast on wrong credentials instead of looping.
             w.option("auth-retry", "none")
 

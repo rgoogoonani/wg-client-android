@@ -56,6 +56,9 @@ class OpenVpnEngine(
     @Volatile private var tx = 0L
     @Volatile private var connectedAt = 0L
 
+    /** The server's reason for refusing the login, until it is clear what OpenVPN makes of it. */
+    @Volatile private var loginRejected: String? = null
+
     @Volatile
     override var serverAddresses: List<IpAddress> = emptyList()
         private set
@@ -100,6 +103,7 @@ class OpenVpnEngine(
             stdout.join(500)
             runCatching { server?.close() }
             val error = optionsError.get()?.let { EngineException(EngineError.CONFIG, it) }
+                ?: loginRejected?.let { EngineException(EngineError.AUTH, it) }
                 ?: EngineException(EngineError.ENGINE_CRASHED, "exit $code")
             if (client == null) startError = error // Not started yet: start() reports it.
             ready.countDown()
@@ -152,7 +156,12 @@ class OpenVpnEngine(
             Event.NeedPrivateKeyPassword -> {
                 send(OvpnManagement.cmdPassword("Private Key", password ?: throw EngineException(EngineError.NEEDS_CREDENTIALS)))
             }
-            is Event.PasswordFailed -> throw EngineException(EngineError.AUTH, e.reason)
+            is Event.PasswordFailed -> {
+                // Not final for the login: after an expired session token or a server that is busy
+                // OpenVPN tries again by itself, and it exits when the password is wrong.
+                if (e.type != "Auth") throw EngineException(EngineError.AUTH, e.reason)
+                loginRejected = e.reason.orEmpty()
+            }
             is Event.NeedOk -> onNeedOk(sock, e, host)
             // OpenVPN waits here before every reconnect, not only at the start.
             is Event.Hold -> send("hold release")
@@ -166,14 +175,18 @@ class OpenVpnEngine(
             is Event.State -> {
                 when (e.name) {
                     "CONNECTED" -> {
+                        loginRejected = null
                         connectedAt = System.currentTimeMillis()
                         e.remoteIp?.let { IpAddress.parse(it) }?.let { serverAddresses = listOf(it) }
                         onState(EngineState.Connected)
                     }
-                    "RECONNECTING" -> onState(EngineState.Reconnecting(e.description))
+                    "RECONNECTING" -> {
+                        loginRejected = null
+                        onState(EngineState.Reconnecting(e.description))
+                    }
                     "RESOLVE", "TCP_CONNECT", "WAIT", "AUTH", "GET_CONFIG", "ASSIGN_IP", "ADD_ROUTES" -> Unit
-                    "EXITING" -> if (!stopping && e.description.contains("auth", ignoreCase = true)) {
-                        throw EngineException(EngineError.AUTH, e.description)
+                    "EXITING" -> if (!stopping && (loginRejected != null || e.description.contains("auth", ignoreCase = true))) {
+                        throw EngineException(EngineError.AUTH, loginRejected?.ifEmpty { null } ?: e.description)
                     }
                 }
             }

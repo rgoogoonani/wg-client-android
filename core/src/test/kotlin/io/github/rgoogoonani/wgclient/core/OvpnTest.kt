@@ -233,6 +233,18 @@ class OvpnTest {
     }
 
     @Test
+    fun oldCipherIsStillOffered() {
+        val old = OvpnProfile.build(base + "cipher AES-256-CBC\n").text
+        assertTrue(old.contains("\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC\n"), old)
+        assertTrue(old.contains("\ndata-ciphers-fallback AES-256-CBC\n"))
+        assertEquals(old, OvpnProfile.build(old).text)
+        val own = OvpnProfile.build(base + "cipher aes-128-cbc\ndata-ciphers AES-256-GCM:?AES-128-CBC\ndata-ciphers-fallback AES-192-CBC\n").text
+        assertEquals(1, Regex("(?m)^data-ciphers ").findAll(own).count(), "the config's own list has it already")
+        assertFalse(own.contains("fallback aes-128-cbc"))
+        assertFalse(OvpnProfile.build(base).text.contains("data-ciphers"))
+    }
+
+    @Test
     fun severalServersAreTriedQuickly() {
         val one = OvpnManagement.runtimeConfig(OvpnProfile.build(base), "/s", "x")
         assertFalse(one.contains("connect-timeout"))

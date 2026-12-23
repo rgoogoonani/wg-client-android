@@ -28,6 +28,7 @@ data class Traffic(
     val lastHandshakeMillis: Long,
     /** WireGuard: handshakes in a row the server did not answer. */
     val unansweredHandshakes: Int = 0,
+    val peers: Int = 1,
 )
 
 sealed class EngineState {

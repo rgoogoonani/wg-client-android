@@ -472,7 +472,11 @@ class TunnelService : VpnService(), TunHost {
                 if (down != 0L && now - down > ENGINE_RETRY_MS) return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server is gone")
                 // Silence alone means nothing: WireGuard only speaks when there is something to say.
                 // A server that leaves data unanswered is asked for a handshake every 5 seconds.
-                if (t != null && t.unansweredHandshakes >= DEAD_HANDSHAKES && now - lastHeard > DEAD_AFTER_MS) {
+                val unanswered = t?.unansweredHandshakes ?: 0
+                val silent = unanswered >= DEAD_HANDSHAKES && now - lastHeard > DEAD_AFTER_MS
+                // Still heard, but it does not hear us: only our way to the server is blocked.
+                val deaf = unanswered >= DEAF_HANDSHAKES && t?.peers == 1
+                if (silent || deaf) {
                     return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server stopped answering")
                 }
             }
@@ -697,6 +701,7 @@ class TunnelService : VpnService(), TunHost {
 
         /** This many handshakes in a row and this long without an answer: the server or the way to it is gone. */
         private const val DEAD_HANDSHAKES = 4
+        private const val DEAF_HANDSHAKES = 10
         private const val DEAD_AFTER_MS = 30_000L
 
         /** How long OpenVPN may try to reconnect by itself. */

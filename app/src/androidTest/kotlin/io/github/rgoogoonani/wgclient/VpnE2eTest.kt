@@ -1,5 +1,8 @@
 package io.github.rgoogoonani.wgclient
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rgoogoonani.wgclient.core.config.Protocol
@@ -9,6 +12,7 @@ import io.github.rgoogoonani.wgclient.data.VpnConfig
 import io.github.rgoogoonani.wgclient.engine.EngineError
 import io.github.rgoogoonani.wgclient.vpn.VpnStatus
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
@@ -90,6 +94,23 @@ class VpnE2eTest : E2eBase() {
         with("reza", "p@ss \"word\\1")(c)
         connect(g.configs.get(c.id)!!)
         assertVia("10.8.3.", ::appPath, "this app")
+        // The restarted server no longer knows the session's token: that is not a wrong password.
+        control("/restart?name=ovpn-auth")
+        eventually("the restart is noticed", 40, { status }) { it is VpnStatus.Reconnecting }
+        eventually("logged in again", 60, { status }) {
+            assertTrue(it !is VpnStatus.Failed, "the expired session was taken for a wrong password: $it")
+            it is VpnStatus.Connected
+        }
+        assertTrue(g.log.snapshot().none { "engine failed" in it }, "OpenVPN had to be started again")
+        assertVia("10.8.3.", ::appPath, "after the restart")
+    }
+
+    /** Servers that know one old cipher only. */
+    @Test
+    fun openVpnOldServer() {
+        connect(add(config("ovpn-old"), "old"))
+        assertVia("10.8.4.", ::appPath, "this app")
+        disconnect()
     }
 
     @Test
@@ -188,12 +209,19 @@ class VpnE2eTest : E2eBase() {
         assertDirect(::appPath, "after giving up")
     }
 
+    @Suppress("DEPRECATION")
+    private fun onWifi(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    }
+
     @Test
     fun switchesBetweenWifiAndMobileData() {
         for ((name, subnet) in listOf("wg" to "10.9.1.", "ovpn-udp" to "10.8.1.", "ovpn-tcp" to "10.8.2.")) {
             val c = add(config(name), name)
             connect(c)
             assertVia(subnet, ::appPath, "$name on Wi-Fi")
+            assumeTrue("this emulator has no Wi-Fi to leave", onWifi())
             shell("svc wifi disable")
             eventually("the app notices the network change", 20, { g.log.snapshot() }) { l -> l.any { "network changed" in it } }
             eventually("$name on mobile data", 40, ::appPath) { it.startsWith(subnet) }
@@ -222,6 +250,20 @@ class VpnE2eTest : E2eBase() {
             assertTrue(ABROAD !in outside.seen, "traffic left the VPN while $name reconnected")
             disconnect()
         }
+    }
+
+    /** Filters often block one direction only: the server is still heard, but it hears nothing. */
+    @Test
+    fun wireguardServerStopsHearingUs() {
+        settings { it.copy(failover = false) }
+        connect(add(config("wg") + "PersistentKeepalive = 5\n"))
+        control("/block?port=51821&deaf=1")
+        val end = SystemClock.elapsedRealtime() + 130_000
+        while (status is VpnStatus.Connected && SystemClock.elapsedRealtime() < end) appPath()
+        assertTrue(status !is VpnStatus.Connected, "the blocked connection was not noticed")
+        control("/unblock")
+        eventually("connected again", 90, { status }) { it is VpnStatus.Connected }
+        assertVia("10.9.1.", ::appPath, "after the block")
     }
 
     @Test
@@ -270,7 +312,8 @@ class VpnE2eTest : E2eBase() {
         repeat(3) { connect(b); connect(a) }
         val longest = outside.stop()
         note("longest moment outside the VPN while switching: $longest ms, paths ${outside.seen}")
-        assertTrue(longest < 1500, "requests left the VPN for $longest ms while switching")
+        // Android 13 needs one route where older versions need up to 2000.
+        assertTrue(longest < if (Build.VERSION.SDK_INT >= 33) 1500 else 3000, "requests left the VPN for $longest ms while switching")
     }
 
     /** Asks for its own address all the time and measures for how long it is not the VPN's. */

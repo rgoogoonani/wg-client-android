@@ -27,9 +27,10 @@ DIR = sys.argv[1]
 blocked = []
 
 
-def rule(op, port):
+def rule(op, port, direction):
+    chain, side = {"in": ("INPUT", "--dport"), "out": ("OUTPUT", "--sport")}[direction]
     for proto in ("udp", "tcp"):
-        subprocess.run(["iptables", op, "INPUT", "-p", proto, "--dport", str(port), "-j", "DROP"], check=False)
+        subprocess.run(["iptables", op, chain, "-p", proto, side, str(port), "-j", "DROP"], check=False)
 
 
 def config(name):
@@ -68,12 +69,13 @@ class Handler(BaseHTTPRequestHandler):
             body = config(u.path[8:])
             self.reply(body or b"", 200 if body else 404)
         elif u.path == "/block":
-            rule("-I", q["port"])
-            blocked.append(q["port"])
+            for direction in ("in",) if "deaf" in q else ("in", "out"):
+                rule("-I", q["port"], direction)
+                blocked.append((q["port"], direction))
             self.reply(b"ok")
         elif u.path == "/unblock":
             while blocked:
-                rule("-D", blocked.pop())
+                rule("-D", *blocked.pop())
             self.reply(b"ok")
         elif u.path == "/restart":
             # SIGHUP: OpenVPN closes every session and starts over.
