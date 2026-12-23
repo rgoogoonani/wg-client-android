@@ -1,0 +1,282 @@
+package io.github.rgoogoonani.wgclient
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.rgoogoonani.wgclient.core.config.Protocol
+import io.github.rgoogoonani.wgclient.data.SplitMode
+import io.github.rgoogoonani.wgclient.data.UsageMode
+import io.github.rgoogoonani.wgclient.data.VpnConfig
+import io.github.rgoogoonani.wgclient.engine.EngineError
+import io.github.rgoogoonani.wgclient.vpn.VpnStatus
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** Every protocol, routing choice and recovery path through the real VpnService. */
+@RunWith(AndroidJUnit4::class)
+class VpnE2eTest : E2eBase() {
+
+    /** Connects, checks both apps' path, DNS + HTTPS to the real internet, usage, and a clean stop. */
+    private fun fullTour(name: String, subnet: String, protocol: Protocol, prepare: (VpnConfig) -> VpnConfig = { it }) {
+        val c = prepare(add(config(name), name))
+        assertEquals(protocol, c.protocol)
+        assertDirect(::appPath, "before connecting")
+        connect(c)
+        assertVia(subnet, ::appPath, "this app")
+        assertVia(subnet, ::shellPath, "another app")
+
+        val code = eventually("the real internet through $name", 20, {
+            runCatching {
+                (URL("https://cp.cloudflare.com/generate_204").openConnection() as HttpURLConnection).run {
+                    connectTimeout = 5000; readTimeout = 5000; responseCode
+                }
+            }.getOrElse { it.toString() }
+        }) { it == 204 }
+        assertEquals(204, code)
+
+        assertEquals(3_000_000, http(ABROAD, "/bytes?n=3000000", timeoutMs = 20_000).size)
+        eventually("live session counter", 10, { g.vpn.live.value.sessionRx }) { it >= 3_000_000 }
+        eventually("usage saved while connected", 12, { g.monthTotals()[c.id]?.rx ?: 0 }) { it >= 3_000_000 }
+        assertIs<VpnStatus.Connected>(status, "still connected after usage was saved")
+
+        disconnect()
+        assertDirect(::appPath, "after disconnecting")
+        assertDirect(::shellPath, "another app after disconnecting")
+    }
+
+    @Test fun wireguard() = fullTour("wg", "10.9.1.", Protocol.WIREGUARD)
+    @Test fun amneziaWg1() = fullTour("awg1", "10.9.2.", Protocol.AMNEZIAWG)
+    @Test fun amneziaWg2() = fullTour("awg2", "10.9.3.", Protocol.AMNEZIAWG)
+    @Test fun amneziaWg31() = fullTour("awg3", "10.9.4.", Protocol.AMNEZIAWG)
+    @Test fun openVpnUdp() = fullTour("ovpn-udp", "10.8.1.", Protocol.OPENVPN)
+    @Test fun openVpnTcp() = fullTour("ovpn-tcp", "10.8.2.", Protocol.OPENVPN)
+
+    @Test
+    fun openVpnWithPassword() {
+        fun with(user: String?, pass: String?) = { c: VpnConfig ->
+            runBlocking { g.configs.update(c.copy(username = user, password = pass)); g.configs.get(c.id)!! }
+        }
+        val c = add(config("ovpn-auth"), "login")
+        fun failure(): EngineError? {
+            g.vpn.connect(app, c.id)
+            val s = eventually("a clear failure", 40, { status }) { it is VpnStatus.Failed || it is VpnStatus.Connected }
+            return assertIs<VpnStatus.Failed>(s).error
+        }
+        assertEquals(EngineError.NEEDS_CREDENTIALS, failure())
+        with("reza", "wrong")(c)
+        assertEquals(EngineError.AUTH, failure())
+        // Quotes, spaces and backslashes survive the management protocol.
+        with("reza", "p@ss \"word\\1")(c)
+        connect(g.configs.get(c.id)!!)
+        assertVia("10.8.3.", ::appPath, "this app")
+    }
+
+    @Test
+    fun hostNameEndpoint() {
+        val c = add(config("awg1").replace(host, "10-0-2-2.sslip.io"), "named")
+        connect(c)
+        assertVia("10.9.2.", ::appPath, "this app")
+    }
+
+    // --- routing
+
+    @Test
+    fun iranAndHomeNetworkStayDirect() {
+        val c = add(config("wg"))
+        connect(c)
+        assertVia("10.9.1.", ::appPath, "abroad")
+        assertDirect({ appPath(IRAN) }, "Iran", IRAN)
+        assertDirect({ shellPath(IRAN) }, "Iran from another app", IRAN)
+        assertDirect({ appPath(LAN) }, "home network", LAN)
+        disconnect()
+
+        settings { it.copy(iranDirect = false, bypassLan = false) }
+        connect(c)
+        assertVia("10.9.1.", { appPath(IRAN) }, "Iran with the switch off")
+        assertVia("10.9.1.", { appPath(LAN) }, "home network with the switch off")
+    }
+
+    @Test
+    fun privateNetworksOfTheConfigAreReachable() {
+        // An office-style config: only the home network range goes through the VPN.
+        val c = add(config("wg").replace("AllowedIPs = 0.0.0.0/0", "AllowedIPs = 10.9.1.0/24, 192.168.77.0/24"))
+        connect(c)
+        assertVia("10.9.1.", { appPath(LAN) }, "the network the config is for")
+        assertDirect(::appPath, "everything else")
+    }
+
+    @Test
+    fun splitTunnelByApp() {
+        val c = add(config("wg"))
+        settings { it.copy(splitMode = SplitMode.ONLY_SELECTED, splitApps = setOf(SHELL)) }
+        connect(c)
+        assertVia("10.9.1.", ::shellPath, "the selected app")
+        disconnect()
+
+        settings { it.copy(splitMode = SplitMode.ONLY_SELECTED, splitApps = setOf("com.android.settings")) }
+        connect(c)
+        assertDirect(::shellPath, "an app that is not selected")
+        disconnect()
+
+        settings { it.copy(splitMode = SplitMode.EXCEPT_SELECTED, splitApps = setOf(SHELL)) }
+        connect(c)
+        assertDirect(::shellPath, "the excluded app")
+        assertVia("10.9.1.", ::appPath, "this app")
+    }
+
+    @Test
+    fun gamingModeTunnelsOnlyTheGame() {
+        // No keepalive and no traffic from the picked app: the handshake must not wait for either.
+        val c = add(config("awg2"))
+        settings { it.copy(mode = UsageMode.GAMING, gameApps = setOf(SHELL)) }
+        val s = connect(c)
+        assertEquals(UsageMode.GAMING, s.mode)
+        assertVia("10.9.3.", ::shellPath, "the game")
+        disconnect()
+        settings { it.copy(gameApps = setOf("com.android.settings")) }
+        connect(c)
+        assertDirect(::shellPath, "another app")
+    }
+
+    @Test
+    fun customDnsIsUsed() {
+        val c = add(config("wg").replace("DNS = 1.1.1.1", "DNS = 10.9.1.77"))
+        settings { it.copy(customDns = listOf("8.8.8.8")) }
+        connect(c)
+        eventually("a name through the custom DNS", 20, {
+            runCatching { java.net.InetAddress.getByName("one.one.one.one").hostAddress.orEmpty() }.getOrElse { it.toString() }
+        }) { it == "1.1.1.1" || it == "1.0.0.1" }
+    }
+
+    // --- failures and recovery
+
+    @Test
+    fun failsOverToAWorkingConfig() {
+        val dead = add(config("awg1").replace("5182", "5999"), "dead")
+        val good = add(config("wg"), "good")
+        g.vpn.connect(app, dead.id)
+        val s = eventually("failover", 60, { status }) { it is VpnStatus.Connected || it is VpnStatus.Failed }
+        assertEquals(good.id, assertIs<VpnStatus.Connected>(s).config.id)
+        assertVia("10.9.1.", ::appPath, "this app")
+        disconnect()
+
+        settings { it.copy(failover = false) }
+        g.vpn.connect(app, dead.id)
+        val f = eventually("no failover", 40, { status }) { it is VpnStatus.Connected || it is VpnStatus.Failed }
+        assertEquals(EngineError.HANDSHAKE_TIMEOUT, assertIs<VpnStatus.Failed>(f).error)
+        assertDirect(::appPath, "after giving up")
+    }
+
+    @Test
+    fun switchesBetweenWifiAndMobileData() {
+        for ((name, subnet) in listOf("wg" to "10.9.1.", "ovpn-udp" to "10.8.1.", "ovpn-tcp" to "10.8.2.")) {
+            val c = add(config(name), name)
+            connect(c)
+            assertVia(subnet, ::appPath, "$name on Wi-Fi")
+            shell("svc wifi disable")
+            eventually("the app notices the network change", 20, { g.log.snapshot() }) { l -> l.any { "network changed" in it } }
+            eventually("$name on mobile data", 40, ::appPath) { it.startsWith(subnet) }
+            eventually("$name is shown as connected", 20, { status }) { it is VpnStatus.Connected }
+            shell("svc wifi enable")
+            Thread.sleep(8000)
+            eventually("$name back on Wi-Fi", 40, ::appPath) { it.startsWith(subnet) }
+            eventually("$name is shown as connected", 20, { status }) { it is VpnStatus.Connected }
+            disconnect()
+            g.log.clear()
+        }
+    }
+
+    @Test
+    fun openVpnServerRestart() {
+        for ((name, subnet) in listOf("ovpn-udp" to "10.8.1.", "ovpn-tcp" to "10.8.2.")) {
+            val c = add(config(name), name)
+            connect(c)
+            assertVia(subnet, ::appPath, name)
+            control("/restart?name=$name")
+            eventually("$name notices", 40, { status }) { it is VpnStatus.Reconnecting }
+            eventually("$name is connected again", 60, { status }) { it is VpnStatus.Connected }
+            assertVia(subnet, ::appPath, "$name after the restart")
+            disconnect()
+        }
+    }
+
+    @Test
+    fun wireguardServerDiesAndComesBack() {
+        settings { it.copy(failover = false) }
+        val c = add(config("wg") + "PersistentKeepalive = 5\n")
+        connect(c)
+        control("/block?port=51821")
+        // The session counts as dead 200 s after its last handshake.
+        eventually("the drop is noticed", 260, { status }) { it !is VpnStatus.Connected }
+        // Longer than one connection attempt: the app must keep trying, not give up.
+        Thread.sleep(30_000)
+        assertTrue(status.isActive, "auto-reconnect gave up: $status")
+        val leaked = shellPath()
+        assertTrue(leaked != ABROAD, "traffic left the VPN while reconnecting")
+        control("/unblock")
+        eventually("connected again", 90, { status }) { it is VpnStatus.Connected }
+        assertVia("10.9.1.", ::appPath, "after the server came back")
+    }
+
+    @Test
+    fun switchingConfigsNeverLeaks() {
+        val a = add(config("wg"), "a")
+        val b = add(config("awg1"), "b")
+        connect(a)
+        val seen = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+        val stop = java.util.concurrent.atomic.AtomicBoolean()
+        val t = kotlin.concurrent.thread { while (!stop.get()) seen += runCatching { http(ABROAD, "/ip", timeoutMs = 1000).decodeToString() }.getOrDefault("-") }
+        repeat(3) { connect(b); connect(a) }
+        stop.set(true); t.join()
+        assertTrue(ABROAD !in seen, "requests left the VPN while switching: $seen")
+    }
+
+    @Test
+    fun quickOnOffLeavesNothingBehind() {
+        val c = add(config("awg1").replace(host, "10-0-2-2.sslip.io"), "named")
+        for (pause in listOf(0L, 20, 60, 150, 300, 600)) {
+            g.vpn.connect(app, c.id)
+            Thread.sleep(pause)
+            g.vpn.disconnect(app)
+            // Whatever the timing, the last tap wins.
+            Thread.sleep(1500)
+            eventually("off after a tap $pause ms later", 10, { status to tunnelUp() }) { (s, up) -> !s.isActive && !up }
+            Thread.sleep(1000)
+            assertEquals(false, status.isActive || tunnelUp(), "the VPN came back by itself ($pause ms)")
+        }
+        connect(c)
+        assertVia("10.9.2.", ::appPath, "a normal connection afterwards")
+    }
+
+    @Test
+    fun deletingTheConnectedConfigOrSubscription() {
+        val other = add(config("awg1"), "other")
+        val sub = runBlocking { g.configs.addSubscription("s", "http://$ABROAD:8099/sub.zip") }
+        runBlocking { g.configs.replaceSubscriptionConfigs(sub, g.importer.fetchSubscription("http://$ABROAD:8099/sub.zip").imported) }
+        val c = g.configs.list().first { it.name == "wg" }
+        connect(c)
+        runBlocking { g.configs.deleteSubscription(sub, withConfigs = true) }
+        http(ABROAD, "/bytes?n=500000")
+        Thread.sleep(8000)
+        val s = status
+        assertTrue(s.activeConfig?.id != other.id, "the VPN jumped to another config")
+        assertTrue(s is VpnStatus.Connected || s is VpnStatus.Idle, "unexpected $s")
+    }
+
+    @Test
+    fun shortSessionsAreCounted() {
+        val c = add(config("wg"))
+        connect(c)
+        http(ABROAD, "/bytes?n=2000000", timeoutMs = 20_000)
+        disconnect()
+        eventually("the last seconds are counted too", 5, { g.monthTotals()[c.id]?.rx ?: 0 }) { it >= 2_000_000 }
+    }
+
+    private companion object {
+        const val SHELL = "com.android.shell"
+    }
+}
