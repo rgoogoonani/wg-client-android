@@ -43,6 +43,9 @@ class OpenVpnEngine(
     private var lastFingerprint: String? = null
     private var hasTun = false
 
+    /** How often each server was asked for: the next try takes its next address. */
+    private val tries = HashMap<String, Int>()
+
     @Volatile private var process: Process? = null
     @Volatile private var server: LocalServerSocket? = null
     @Volatile private var client: LocalSocket? = null
@@ -137,6 +140,15 @@ class OpenVpnEngine(
             }
             is Event.PasswordFailed -> throw EngineException(EngineError.AUTH, e.reason)
             is Event.NeedOk -> onNeedOk(sock, e, host)
+            // OpenVPN waits here before every reconnect, not only at the start.
+            is Event.Hold -> send("hold release")
+            // Names are looked up by the app outside the tunnel: when OpenVPN reconnects, its
+            // own lookup would go into the tunnel that is down.
+            is Event.Remote -> {
+                val addresses = if (IpAddress.parse(e.host) != null) emptyList() else host.resolve(e.host)
+                val n = tries.merge(e.host, 1, Int::plus)!! - 1
+                send(OvpnManagement.cmdRemote(addresses.getOrNull(n % addresses.size.coerceAtLeast(1)), e.port))
+            }
             is Event.State -> {
                 when (e.name) {
                     "CONNECTED" -> {

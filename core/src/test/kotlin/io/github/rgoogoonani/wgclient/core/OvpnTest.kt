@@ -7,6 +7,7 @@ import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnManagement.Event
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnParser
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnProfile
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnRemote
+import io.github.rgoogoonani.wgclient.core.net.IpAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -186,5 +187,69 @@ class OvpnTest {
         val net30 = OvpnManagement.TunSpecBuilder()
         net30.apply("IFCONFIG", "10.8.0.6 10.8.0.5 1500 net30")
         assertEquals("10.8.0.6/30", net30.addresses.single().toString())
+    }
+
+    private val base = "client\ndev tun\nremote a.example.com 1194\n<ca>\nAAA\n</ca>\n"
+
+    /** Each of these made OpenVPN load a library, run a program or send a file of the app away. */
+    @Test
+    fun dangerousOptionsNeverReachOpenVpn() {
+        val hidden = listOf(
+            "plugin /sdcard/x.so", "setenv opt plugin /sdcard/x.so", "setenv opt --plugin /sdcard/x.so", "--plugin /sdcard/x.so",
+            "----plugin /sdcard/x.so", "plugin\u000b/sdcard/x.so", "plugin\u000c/sdcard/x.so", "\"plugin\" /sdcard/x.so",
+            "setenv opt setenv opt plugin /sdcard/x.so", "setenv-safe opt plugin /sdcard/x.so",
+            "<ca>\nAAA\n</ca>junk\nplugin /sdcard/x.so\n<cert>\nBBB\n</cert>",
+            "<plugin>\n/sdcard/x.so\n</plugin>", "<connection>\nremote b 1\nplugin /sdcard/x.so\n</connection>",
+        )
+        for (h in hidden) {
+            val t = OvpnProfile.build(base + h + "\n").text
+            assertFalse(t.contains("plugin"), "$h ->\n$t")
+        }
+        // A closing tag deep in a long line: OpenVPN reads 255 characters at a time.
+        val long = base + "<cert>\n" + "A".repeat(255) + "</cert>\nplugin /sdcard/x.so\n</cert>\n"
+        assertFailsWith<ConfigException> { OvpnProfile.build(long) }
+
+        val socks = OvpnProfile.build(base + "socks-proxy 198.51.100.1 1080 ../databases/wgclient.db\n").text
+        assertTrue(socks.contains("socks-proxy 198.51.100.1 1080\n"))
+        for (o in listOf("tls-export-cert /x", "replay-persist /x", "capath /x", "tmp-dir /x", "engine /x", "pkcs11-providers /x", "config /x", "log /x", "tls-crypt-v2-verify /x")) {
+            assertFalse(OvpnProfile.build(base + o + "\n").text.contains("/x"), o)
+        }
+        assertFalse(OvpnProfile.build(base + "providers ../../x legacy\n").text.contains("../"))
+    }
+
+    @Test
+    fun harmlessOptionsSurvive() {
+        val p = OvpnProfile.build(
+            base + "setenv opt block-outside-dns\nsetenv FRIENDLY_NAME x\nsetenv UV_ID 7\nsetenv opt tun-mtu 1400\n" +
+                "tls-auth [inline] 1\n<tls-auth>\nKEY\n</tls-auth>\nredirect-gateway def1 ipv6\npull-filter ignore \"route \"\n"
+        )
+        val t = p.text
+        assertFalse(t.contains("block-outside-dns") || t.contains("FRIENDLY_NAME"))
+        for (kept in listOf("setenv UV_ID 7\n", "tun-mtu 1400\n", "key-direction 1\n", "redirect-gateway def1 ipv6\n", "pull-filter ignore \"route \"\n")) {
+            assertTrue(t.contains(kept), "$kept missing in\n$t")
+        }
+        assertFalse(t.contains("[inline]"))
+        assertEquals(t, OvpnProfile.build(t).text, "a stored config must not change when it is read again")
+    }
+
+    @Test
+    fun severalServersAreTriedQuickly() {
+        val one = OvpnManagement.runtimeConfig(OvpnProfile.build(base), "/s", "x")
+        assertFalse(one.contains("connect-timeout"))
+        assertTrue(one.contains("\nmanagement-query-remote\n"))
+        val block = "<connection>\nremote b.example.com 443 tcp\n</connection>\n"
+        val two = OvpnManagement.runtimeConfig(OvpnProfile.build(base + block), "/s", "x")
+        assertTrue(two.startsWith("connect-timeout 8\n"), "must stand before the <connection> blocks")
+        val own = OvpnManagement.runtimeConfig(OvpnProfile.build(base + block + "connect-timeout 30\n"), "/s", "x")
+        assertFalse(own.contains("connect-timeout 8"))
+        val proxy = OvpnManagement.runtimeConfig(OvpnProfile.build(base + "http-proxy p.example.com 8080\n"), "/s", "x")
+        assertFalse(proxy.contains("management-query-remote"))
+    }
+
+    @Test
+    fun remoteQueries() {
+        assertEquals(Event.Remote("a.example.com", "1194", "udp"), OvpnManagement.parse(">REMOTE:a.example.com,1194,udp"))
+        assertEquals("remote MOD 203.0.113.5 1194", OvpnManagement.cmdRemote(IpAddress.parse("203.0.113.5"), "1194"))
+        assertEquals("remote ACCEPT", OvpnManagement.cmdRemote(null, "1194"))
     }
 }

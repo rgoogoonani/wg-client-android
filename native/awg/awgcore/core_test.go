@@ -537,3 +537,42 @@ func TestSampleMethodsAndBypassProtect(t *testing.T) {
 		t.Fatalf("system sample must not need protect: %+v", r)
 	}
 }
+
+// Without PersistentKeepalive and without any traffic the tunnel must still
+// shake hands, or connecting on an idle phone looks like a dead server.
+func TestHandshakeWithoutTraffic(t *testing.T) {
+	server, client := genKey(t), genKey(t)
+	port := startServer(t, "", server, client)
+	tunDev, _, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.2")}, nil, 1280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := strings.Replace(clientSettings("", client, server, port), "persistent_keepalive_interval=25\n", "", 1)
+	h, err := TurnOn("idle", tunDev, nil, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer TurnOff(h)
+	stats := func() PeerStats {
+		dump, err := GetConfig(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ParseStats(dump)[0]
+	}
+	for end := time.Now().Add(3 * time.Second); stats().LastHandshakeSec == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no handshake without traffic")
+		}
+	}
+	// After a network change the server must hear from the new socket.
+	before := stats().TxBytes
+	if err := BindUpdate(h); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); stats().TxBytes == before; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("nothing sent after the network change")
+		}
+	}
+}

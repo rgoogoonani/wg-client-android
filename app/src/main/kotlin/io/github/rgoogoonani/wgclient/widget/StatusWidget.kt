@@ -1,6 +1,8 @@
 package io.github.rgoogoonani.wgclient.widget
 
 import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,14 +36,16 @@ import androidx.glance.layout.Row
 class StatusWidget : GlanceAppWidget() {
     override suspend fun provideGlance(appContext: Context, id: GlanceId) {
         val context = AppLanguage.wrap(appContext)
-        val s = context.graph.vpn.status.value
-        val (title, color) = when (s) {
-            is VpnStatus.Connected -> context.getString(R.string.status_connected) to Color(0xFF34D399)
-            is VpnStatus.Connecting, is VpnStatus.Reconnecting -> context.getString(R.string.status_connecting) to Color(0xFFFBBF24)
-            else -> context.getString(R.string.status_off) to Color(0xFF8FA89A)
-        }
-        val sub = s.activeConfig?.name ?: context.getString(R.string.widget_tap)
         provideContent {
+            // Read in here: Glance keeps this composition alive and does not call provideGlance again for an update.
+            val s by context.graph.vpn.status.collectAsState()
+            val (title, color) = when (s) {
+                is VpnStatus.Connected -> context.getString(R.string.status_connected) to Color(0xFF34D399)
+                is VpnStatus.Connecting -> context.getString(R.string.status_connecting) to Color(0xFFFBBF24)
+                is VpnStatus.Reconnecting -> context.getString(R.string.status_reconnecting) to Color(0xFFFBBF24)
+                else -> context.getString(R.string.status_off) to Color(0xFF8FA89A)
+            }
+            val sub = s.activeConfig?.name ?: context.getString(R.string.widget_tap)
             Row(
                 modifier = GlanceModifier.fillMaxSize().background(Color(0xE606120C)).cornerRadius(24.dp).padding(12.dp)
                     .clickable(actionRunCallback<ToggleAction>()),

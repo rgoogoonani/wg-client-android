@@ -144,8 +144,9 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return
                 when (data.scheme) {
-                    "vpn" -> vm.importText(data.toString(), "link")
-                    "wgclient" -> data.getQueryParameter("url")?.takeIf { it.startsWith("https://") }?.let(vm::addSubscription)
+                    // Any web page can open these, so the user is asked first.
+                    "vpn" -> vm.offerLink(data.toString())
+                    "wgclient" -> data.getQueryParameter("url")?.takeIf { it.startsWith("https://") }?.let(vm::offerLink)
                     else -> vm.importUris(listOf(data))
                 }
             }

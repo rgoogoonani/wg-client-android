@@ -1,8 +1,10 @@
 package io.github.rgoogoonani.wgclient.data
 
+import android.database.sqlite.SQLiteDatabase
 import io.github.rgoogoonani.wgclient.core.stats.UsageBuckets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -26,23 +28,26 @@ class UsageStore(private val db: Db, private val zone: () -> ZoneId = { ZoneId.s
         val bucket = UsageBuckets.bucketStart(now)
         val day = UsageBuckets.dayKey(now, zone())
         db.write {
-            execSQL(
-                "INSERT INTO usage(config_id, bucket, rx, tx) VALUES(?,?,?,?) " +
-                    "ON CONFLICT(config_id, bucket) DO UPDATE SET rx = rx + excluded.rx, tx = tx + excluded.tx",
-                arrayOf<Any>(configId, bucket, rx, tx)
-            )
-            execSQL(
-                "INSERT INTO usage_daily(config_id, day, rx, tx) VALUES(?,?,?,?) " +
-                    "ON CONFLICT(config_id, day) DO UPDATE SET rx = rx + excluded.rx, tx = tx + excluded.tx",
-                arrayOf<Any>(configId, day, rx, tx)
-            )
+            // The config can be deleted (or dropped by its subscription) while it is connected.
+            val known = rawQuery("SELECT 1 FROM configs WHERE id = ?", arrayOf(configId.toString())).use { it.moveToFirst() }
+            if (!known) return@write
+            addTo("usage", "bucket", configId, bucket, rx, tx)
+            addTo("usage_daily", "day", configId, day.toLong(), rx, tx)
         }
+    }
+
+    /** Not "ON CONFLICT DO UPDATE": SQLite only knows that since 3.24, which is Android 11. */
+    private fun SQLiteDatabase.addTo(table: String, key: String, configId: Long, at: Long, rx: Long, tx: Long) {
+        execSQL("INSERT OR IGNORE INTO $table(config_id, $key, rx, tx) VALUES(?,?,0,0)", arrayOf<Any>(configId, at))
+        execSQL("UPDATE $table SET rx = rx + ?, tx = tx + ? WHERE config_id = ? AND $key = ?", arrayOf<Any>(rx, tx, configId, at))
     }
 
     /** Hourly points for the last 24 hours (oldest first, 24 entries, zeros filled). */
     fun last24h(configId: Long?, now: Long = System.currentTimeMillis()): List<Point> {
         val hour = 3_600_000L
-        val end = Math.floorDiv(now, hour) * hour + hour
+        // Whole hours on the user's clock: Iran is half an hour off UTC.
+        val offset = zone().rules.getOffset(Instant.ofEpochMilli(now)).totalSeconds * 1000L
+        val end = Math.floorDiv(now + offset, hour) * hour + hour - offset
         val start = end - 24 * hour
         val sums = LongArray(24 * 2)
         val (where, args) = filter(configId, "bucket >= ? AND bucket < ?", start, end)

@@ -3,6 +3,7 @@ package io.github.rgoogoonani.wgclient.core
 import io.github.rgoogoonani.wgclient.core.net.IpAddress
 import io.github.rgoogoonani.wgclient.core.net.IpNetwork
 import io.github.rgoogoonani.wgclient.core.net.IranRanges
+import io.github.rgoogoonani.wgclient.core.net.Routes
 import io.github.rgoogoonani.wgclient.core.vpn.AppFilter
 import io.github.rgoogoonani.wgclient.core.vpn.TunOptions
 import io.github.rgoogoonani.wgclient.core.vpn.TunPlanner
@@ -77,5 +78,49 @@ class TunPlannerTest {
         assertEquals(ip("10.8.0.1"), TunPlanner.gatewayOf(net("10.8.0.2/24")))
         assertNull(TunPlanner.gatewayOf(net("10.8.0.2/32")))
         assertNull(TunPlanner.gatewayOf(net("10.8.0.1/24")))
+    }
+
+    @Test
+    fun officeNetworksOfTheConfigStayInsideWithLanAccess() {
+        val office = TunSpec(
+            addresses = listOf(net("10.9.1.2/32")), dns = emptyList(), searchDomains = emptyList(), mtu = 1420,
+            routes = listOf(net("10.20.0.0/16"), net("192.168.77.0/24")),
+        )
+        for (exclude in listOf(false, true)) {
+            val p = TunPlanner.plan(office, TunOptions(bypassLan = true, canExcludeRoutes = exclude))
+            assertTrue(covers(p.routes, "10.20.3.4") && covers(p.routes, "192.168.77.10"), "$p")
+            assertTrue(p.excludedRoutes.none { it.contains(ip("10.20.3.4")) || it.contains(ip("192.168.77.10")) }, "$p")
+            val both = TunPlanner.plan(office.copy(routes = office.routes + net("0.0.0.0/0")), TunOptions(bypassLan = true, canExcludeRoutes = exclude))
+            fun inside(s: String) = covers(both.routes, s) && !covers(both.excludedRoutes, s)
+            assertTrue(inside("10.20.3.4") && inside("8.8.8.8"))
+            assertFalse(inside("192.168.1.10") || inside("10.21.0.1"), "the rest of the private ranges stays local")
+        }
+    }
+
+    @Test
+    fun onlyFullTunnelsBlockTheFamilyTheyDoNotCarry() {
+        val v4 = full.copy(addresses = listOf(net("10.8.0.2/32")), routes = listOf(net("0.0.0.0/0")))
+        TunPlanner.plan(v4, TunOptions()).let { assertFalse(it.allowV6 || it.allowV4, "IPv6 must not leak past a full tunnel") }
+        // Everything but the private ranges, as AllowedIPs calculators write it.
+        val pieces = v4.copy(routes = Routes.subtract(listOf(net("0.0.0.0/0")), Routes.LAN_V4))
+        TunPlanner.plan(pieces, TunOptions()).let {
+            assertFalse(it.allowV6)
+            assertTrue(it.dns.isNotEmpty())
+        }
+        val split = v4.copy(routes = listOf(net("10.20.0.0/16")))
+        TunPlanner.plan(split, TunOptions()).let { assertTrue(it.allowV6 && !it.allowV4) }
+    }
+
+    @Test
+    fun dnsOfAMissingFamilyIsDropped() {
+        val v4 = full.copy(addresses = listOf(net("10.8.0.2/32")), dns = listOf(ip("1.1.1.1"), ip("2606:4700:4700::1111")))
+        assertEquals(listOf(ip("1.1.1.1")), TunPlanner.plan(v4, TunOptions()).dns)
+        assertEquals(TunPlanner.FALLBACK_DNS, TunPlanner.plan(v4.copy(dns = listOf(ip("2606:4700:4700::1111"))), TunOptions()).dns)
+        assertEquals(2, TunPlanner.plan(full.copy(dns = v4.dns), TunOptions()).dns.size)
+    }
+
+    @Test
+    fun smallMtuIsKeptWithoutIpv6() {
+        assertEquals(1200, TunPlanner.plan(full.copy(mtu = 1200, addresses = listOf(net("10.8.0.2/32"))), TunOptions()).mtu)
     }
 }

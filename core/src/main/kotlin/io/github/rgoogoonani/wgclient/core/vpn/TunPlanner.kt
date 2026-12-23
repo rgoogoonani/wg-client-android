@@ -43,37 +43,52 @@ data class TunPlan(
     val excludedRoutes: List<IpNetwork>,
     val allowedApps: List<String>,
     val disallowedApps: List<String>,
+    /**
+     * Android blocks an address family the VPN says nothing about. That is
+     * wanted in a full tunnel (no IPv6 leak), not when the config only
+     * carries a few networks: then the rest of the phone keeps both.
+     */
+    val allowV4: Boolean = false,
+    val allowV6: Boolean = false,
 )
 
 object TunPlanner {
     /** Used when a full-tunnel config names no DNS server. */
     val FALLBACK_DNS: List<IpAddress> = listOf("1.1.1.1", "8.8.8.8").map { IpAddress.parseOrThrow(it) }
 
-    const val MIN_MTU = 1280
+    /** The least IPv6 allows; tunnels without IPv6 may go lower. */
+    const val MIN_MTU_V6 = 1280
+    const val MIN_MTU = 576
     const val MAX_MTU = 1500
 
     fun plan(spec: TunSpec, o: TunOptions): TunPlan {
-        val hasV4Default = spec.routes.any { it.isV4 && it.prefix == 0 }
-        val dns = o.customDns.ifEmpty { spec.dns }.ifEmpty { if (hasV4Default) FALLBACK_DNS else emptyList() }
+        val hasV4 = spec.addresses.any { it.isV4 }
+        val hasV6 = spec.addresses.any { !it.isV4 }
+        val full = coversInternet(spec.routes)
+        // A DNS server of a family the tunnel has no address for can't be reached, and
+        // naming it would open that family for the whole phone.
+        fun usable(l: List<IpAddress>) = l.filter { if (it.isV6) hasV6 else hasV4 }
+        val dns = usable(o.customDns).ifEmpty { usable(spec.dns) }.ifEmpty { if (full) usable(FALLBACK_DNS) else emptyList() }
         // DNS servers and the tunnel gateways must stay inside even if they sit in a LAN or Iranian range.
         val mustInclude = (dns + spec.addresses.mapNotNull(::gatewayOf)).distinct()
         val allowedWithDns = spec.routes + dns.filter { ip -> spec.routes.none { it.contains(ip) } && o.customDns.isNotEmpty() }
             .map { IpNetwork(it, it.bitLength) }
+        // Private networks the config names itself (an office, a home server) are what it is for:
+        // "allow local network" only takes out the ones a catch-all route swallowed.
+        val lan = if (!o.bypassLan) emptyList() else {
+            val all = Routes.LAN_V4 + Routes.LAN_V6
+            Routes.subtract(all, spec.routes.filter { r -> all.any { it.contains(r) } })
+        }
 
         val routes: List<IpNetwork>
         val excluded: List<IpNetwork>
         if (o.canExcludeRoutes) {
             routes = Routes.normalize(allowedWithDns)
-            val ex = ArrayList<IpNetwork>(o.directRanges)
-            if (o.bypassLan) {
-                ex += Routes.LAN_V4
-                ex += Routes.LAN_V6
-            }
             // An exclusion containing a must-include address is carved around it.
-            excluded = Routes.subtract(ex, mustInclude.map { IpNetwork(it, it.bitLength) })
+            excluded = Routes.subtract(o.directRanges + lan, mustInclude.map { IpNetwork(it, it.bitLength) })
                 .filter { e -> routes.any { r -> r.contains(e) || e.contains(r) } }
         } else {
-            routes = Routes.compute(allowedWithDns, o.bypassLan, o.directRanges, mustInclude)
+            routes = Routes.compute(allowedWithDns, bypassLan = false, o.directRanges + lan, mustInclude)
             excluded = emptyList()
         }
 
@@ -96,12 +111,21 @@ object TunPlanner {
             addresses = spec.addresses,
             dns = dns,
             searchDomains = spec.searchDomains,
-            mtu = spec.mtu.coerceIn(MIN_MTU, MAX_MTU),
+            mtu = spec.mtu.coerceIn(if (hasV6) MIN_MTU_V6 else MIN_MTU, MAX_MTU),
             routes = routes,
             excludedRoutes = excluded,
             allowedApps = allowed,
             disallowedApps = disallowed,
+            allowV4 = !hasV4 && !full,
+            allowV6 = !hasV6 && !full,
         )
+    }
+
+    /** True when the routes carry most of the internet, as a default route or as many pieces of it. */
+    fun coversInternet(routes: List<IpNetwork>): Boolean = listOf(false, true).any { v6 ->
+        val bits = if (v6) 128 else 32
+        Routes.normalize(routes.filter { it.isV4 != v6 })
+            .fold(BigInteger.ZERO) { sum, n -> sum + BigInteger.ONE.shiftLeft(bits - n.prefix) } >= BigInteger.ONE.shiftLeft(bits - 1)
     }
 
     /** First host of the interface subnet (e.g. 10.8.0.1 for 10.8.0.2/24); null for host routes. */

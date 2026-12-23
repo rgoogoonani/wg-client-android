@@ -33,20 +33,28 @@ abstract class E2eBase {
     protected val g get() = app.graph
     protected val host: String = InstrumentationRegistry.getArguments().getString("e2eHost").orEmpty()
 
+    /** False where the test itself answers the system's VPN dialog. */
+    protected open val preparesVpn: Boolean get() = true
+
     @Before
     fun baseSetUp() {
         assumeTrue("no e2e servers (E2E_HOST)", host.isNotEmpty())
         Log.i(TAG, "=== ${javaClass.simpleName}.${testName.methodName}")
         // The user's consent; prepare() then takes the VPN slot like the app does before connecting.
-        shell("appops set ${app.packageName} ACTIVATE_VPN allow")
-        assertNull(g.vpn.permissionIntent(app), "VPN permission")
-        if (android.os.Build.VERSION.SDK_INT >= 33) shell("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        if (preparesVpn) {
+            shell("appops set ${app.packageName} ACTIVATE_VPN allow")
+            assertNull(g.vpn.permissionIntent(app), "VPN permission")
+        }
+        if (preparesVpn && android.os.Build.VERSION.SDK_INT >= 33) shell("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         reset()
     }
 
+    /** True to leave configs and settings behind for e2e/device.sh. */
+    protected open val keepsData: Boolean get() = false
+
     @After
     fun baseTearDown() {
-        if (host.isEmpty()) return
+        if (host.isEmpty() || keepsData) return
         shell("svc wifi enable")
         shell("svc data enable")
         reset()
@@ -58,7 +66,9 @@ abstract class E2eBase {
         g.configs.listSubscriptions().forEach { g.configs.deleteSubscription(it.id, withConfigs = true) }
         g.configs.delete(g.configs.list().map { it.id })
         g.usage.clear(null)
-        g.settings.update { AppSettings(onboardingDone = true, autoUpdateData = false) }
+        // "-e iranDirect false" saves thousands of routes on an emulator without hardware acceleration.
+        val iranDirect = InstrumentationRegistry.getArguments().getString("iranDirect") != "false"
+        g.settings.update { AppSettings(onboardingDone = true, autoUpdateData = false, iranDirect = iranDirect) }
         g.log.clear()
     }
 

@@ -12,8 +12,11 @@ interface TunHost {
     /** Excludes a socket from the VPN. */
     fun protect(fd: Int): Boolean
 
-    /** Resolves a host name outside the VPN (the server must never be looked up through itself). */
-    fun resolve(host: String): IpAddress?
+    /**
+     * Resolves a host name outside the VPN (the server must never be looked up
+     * through itself); IPv4 first, empty when it fails.
+     */
+    fun resolve(host: String): List<IpAddress>
 
     fun log(line: String)
 }

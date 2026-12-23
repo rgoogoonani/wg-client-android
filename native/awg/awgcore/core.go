@@ -57,6 +57,7 @@ func TurnOn(name string, tunDev tun.Device, bind conn.Bind, settings string) (in
 		dev.Close()
 		return -1, fmt.Errorf("bringing device up: %w", err)
 	}
+	greet(dev)
 
 	tunnelsMu.Lock()
 	defer tunnelsMu.Unlock()
@@ -166,7 +167,31 @@ func BindUpdate(handle int32) error {
 	if err != nil {
 		return err
 	}
-	return t.dev.BindUpdate()
+	if err := t.dev.BindUpdate(); err != nil {
+		return err
+	}
+	greet(t.dev)
+	return nil
+}
+
+// greet sends an empty packet to every peer. WireGuard is silent until there
+// is traffic, so without it a config that has no PersistentKeepalive would
+// never shake hands on an idle phone, and after a network change the server
+// would keep sending to the old address.
+func greet(dev *device.Device) {
+	dump, err := dev.IpcGet()
+	if err != nil {
+		return
+	}
+	for _, p := range ParseStats(dump) {
+		var pk device.NoisePublicKey
+		if p.Endpoint == "" || pk.FromHex(p.PublicKeyHex) != nil {
+			continue
+		}
+		if peer := dev.LookupPeer(pk); peer != nil {
+			peer.SendKeepalive()
+		}
+	}
 }
 
 // PeerStats is a parsed subset of the UAPI dump.

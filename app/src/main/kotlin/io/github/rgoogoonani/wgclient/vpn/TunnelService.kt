@@ -11,11 +11,15 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.os.SystemClock
+import android.system.OsConstants
 import androidx.core.app.ServiceCompat
 import io.github.rgoogoonani.wgclient.App
 import io.github.rgoogoonani.wgclient.BuildConfig
 import io.github.rgoogoonani.wgclient.R
 import io.github.rgoogoonani.wgclient.core.config.Protocol
+import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnManagement
 import io.github.rgoogoonani.wgclient.core.config.ovpn.OvpnProfile
 import io.github.rgoogoonani.wgclient.core.config.wg.WgParser
 import io.github.rgoogoonani.wgclient.core.net.IpAddress
@@ -33,48 +37,71 @@ import io.github.rgoogoonani.wgclient.data.VpnConfig
 import io.github.rgoogoonani.wgclient.engine.EngineError
 import io.github.rgoogoonani.wgclient.engine.EngineException
 import io.github.rgoogoonani.wgclient.engine.EngineState
+import io.github.rgoogoonani.wgclient.engine.Traffic
 import io.github.rgoogoonani.wgclient.engine.TunHost
 import io.github.rgoogoonani.wgclient.engine.TunnelEngine
 import io.github.rgoogoonani.wgclient.engine.awg.AwgEngine
-import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.engine.awg.AwgNative
 import io.github.rgoogoonani.wgclient.engine.ovpn.OpenVpnEngine
 import io.github.rgoogoonani.wgclient.ui.MainActivity
+import io.github.rgoogoonani.wgclient.util.AppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * The VPN: picks a config (smart connect / failover), starts the engine,
  * counts traffic per config, keeps the notification live and reacts to
- * network changes. While reconnecting the tun stays up, so nothing leaks.
+ * network changes. Once connected, the tun stays up until the user
+ * disconnects: while engines come and go nothing leaves the phone unprotected.
  */
 class TunnelService : VpnService(), TunHost {
     /** Notifications speak the app language, also on Android 12 and older. */
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val graph by lazy { (application as App).graph }
+
+    /** The running command (connect or disconnect); a new one cancels it and waits for it first. */
     private var job: Job? = null
+    private var connecting = false
+
+    /** Identifies the newest command: an older one must not end the service under it. */
+    @Volatile private var command = Any()
+    @Volatile private var lastStartId = 0
 
     @Volatile private var engine: TunnelEngine? = null
     @Volatile private var current: VpnConfig? = null
     @Volatile private var options = TunOptions()
-    @Volatile private var underlying: Network? = null
+
+    /** The app's own handle on the tun, which outlives the engine using it. */
+    private var tun: ParcelFileDescriptor? = null
+
+    private val network = MutableStateFlow<Network?>(null)
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val lookups = Executors.newCachedThreadPool { r -> Thread(r, "dns").apply { isDaemon = true } }
+    @Volatile private var lookup: CompletableFuture<List<IpAddress>>? = null
+    private var logSeq = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -83,37 +110,48 @@ class TunnelService : VpnService(), TunHost {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_DISCONNECT -> {
-                job?.cancel()
-                job = scope.launch {
-                    stopEngine(flush = true)
-                    graph.settings.update { it.copy(lastConnectedConfigId = null) }
-                    graph.vpn.set(VpnStatus.Idle)
-                    stopForegroundAndSelf()
-                }
-                return START_NOT_STICKY
+        val prev = job
+        lastStartId = startId
+        // Always-on VPN switched on while connected: nothing to do.
+        val restarted = intent?.action != ACTION_CONNECT && intent?.action != ACTION_DISCONNECT
+        if (restarted && connecting && prev?.isActive == true) return START_STICKY
+        val me = Any()
+        command = me
+        if (intent?.action == ACTION_DISCONNECT) {
+            connecting = false
+            graph.vpn.set(VpnStatus.Idle)
+            job = scope.launch {
+                prev?.cancelAndJoinQuietly()
+                closeTunnel()
+                graph.vpn.set(VpnStatus.Idle)
+                graph.settings.update { it.copy(lastConnectedConfigId = null) }
+                runCatching { graph.usage.prune() }
+                stopIfLast(me)
             }
-            else -> {
-                // ACTION_CONNECT, always-on start (SERVICE_INTERFACE) or a restart after the process died.
-                goForeground(getString(R.string.status_connecting), "")
-                val requested = intent?.getLongExtra(EXTRA_CONFIG, -1L)?.takeIf { it >= 0 }
-                val prev = job
-                job = scope.launch {
-                    prev?.cancelAndJoinQuietly()
-                    run(requested, alwaysOn = intent?.action != ACTION_CONNECT)
-                }
-            }
+            return START_NOT_STICKY
+        }
+        // ACTION_CONNECT, always-on start (SERVICE_INTERFACE) or a restart after the process died.
+        connecting = true
+        goForeground(getString(R.string.status_connecting), "")
+        val requested = intent?.getLongExtra(EXTRA_CONFIG, -1L)?.takeIf { it >= 0 }
+        val unattended = restarted || intent?.getBooleanExtra(EXTRA_UNATTENDED, false) == true
+        job = scope.launch {
+            prev?.cancelAndJoinQuietly()
+            run(requested, unattended, me)
         }
         return START_STICKY
     }
 
     private suspend fun Job.cancelAndJoinQuietly() {
         cancel()
+        lookup?.complete(emptyList())
         runCatching { join() }
     }
 
+    private var shown: Triple<String, String, Boolean>? = null
+
     private fun goForeground(title: String, text: String, connected: Boolean = false) {
+        shown = Triple(title, text, connected)
         val n = Notifications.vpn(this, title, text, connected)
         ServiceCompat.startForeground(
             this, Notifications.ID_VPN, n,
@@ -121,51 +159,103 @@ class TunnelService : VpnService(), TunHost {
         )
     }
 
-    private fun stopForegroundAndSelf() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+    /** Ends the service, unless another command arrived in the meantime. */
+    private fun stopIfLast(me: Any) {
+        val start = lastStartId
+        if (command === me && stopSelfResult(start)) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
-    private suspend fun run(requested: Long?, alwaysOn: Boolean) {
-        val settings = graph.settings.current()
-        val configs = graph.configs.list()
-        val startId = requested ?: if (alwaysOn) settings.lastConnectedConfigId else null
-        val order = ConnectPlanner.order(configs, settings, startId)
-        if (order.isEmpty()) {
-            graph.vpn.set(VpnStatus.Failed(null, EngineError.CONFIG, getString(R.string.error_no_config)))
-            stopForegroundAndSelf()
-            return
-        }
-        val candidates = if (settings.failover) order.take(MAX_FAILOVER) else order.take(1)
-        options = buildOptions(settings)
-        var lastError: EngineException? = null
-        for ((i, cfg) in candidates.withIndex()) {
-            graph.vpn.set(VpnStatus.Connecting(cfg, i + 1))
-            goForeground(getString(R.string.status_connecting), cfg.name)
-            graph.log.add("vpn", "connecting to ${cfg.name} (${cfg.protocol.id}), attempt ${i + 1}")
-            try {
-                startEngine(cfg)
-                if (awaitConnected(cfg)) {
-                    graph.settings.update { it.copy(lastConnectedConfigId = cfg.id, selectedConfigId = cfg.id) }
-                    monitor(cfg, settings)
-                    return
-                }
-                lastError = EngineException(EngineError.HANDSHAKE_TIMEOUT)
-                graph.log.add("vpn", "${cfg.name}: no answer from the server")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: EngineException) {
-                lastError = e
-                graph.log.add("vpn", "${cfg.name}: ${e.error} ${e.message}")
-                if (e.error == EngineError.PERMISSION || e.error == EngineError.NEEDS_CREDENTIALS) break
-            } catch (e: Exception) {
-                lastError = EngineException(EngineError.ENGINE_CRASHED, e.message)
-                graph.log.add("vpn", "${cfg.name}: ${e.javaClass.simpleName}: ${e.message}")
+    private fun fail(config: VpnConfig?, error: EngineError?, detail: String?, me: Any) {
+        closeTunnel()
+        graph.vpn.set(VpnStatus.Failed(config, error, detail))
+        stopIfLast(me)
+    }
+
+    /**
+     * Connects and stays connected. [unattended] starts (boot, always-on, a
+     * killed process) and tunnels that were already up keep trying until it
+     * works or the user disconnects; otherwise one round is enough to tell
+     * the user what is wrong.
+     */
+    private suspend fun run(requested: Long?, unattended: Boolean, me: Any) {
+        var wanted = requested ?: if (unattended) graph.settings.current().lastConnectedConfigId else null
+        var lost: VpnConfig? = null
+        var reason = ""
+        var round = 0
+        while (true) {
+            val settings = graph.settings.current()
+            val order = ConnectPlanner.order(graph.configs.list(), settings, wanted)
+            if (order.isEmpty()) return fail(null, EngineError.CONFIG, getString(R.string.error_no_config), me)
+            // The wanted one first, then others; later rounds go further down the list.
+            val candidates = if (!settings.failover) order.take(1) else {
+                val rest = order.drop(1)
+                val skip = if (rest.isEmpty()) 0 else round * (MAX_FAILOVER - 1) % rest.size
+                order.take(1) + (rest.drop(skip) + rest.take(skip)).take(MAX_FAILOVER - 1)
             }
+            options = buildOptions(settings)
+            var lastError: EngineException? = null
+            var lastTried: VpnConfig? = null
+            var connected: VpnConfig? = null
+            for ((i, cfg) in candidates.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                graph.vpn.set(if (lost != null) VpnStatus.Reconnecting(cfg, reason) else VpnStatus.Connecting(cfg, i + 1))
+                goForeground(getString(if (lost != null) R.string.status_reconnecting else R.string.status_connecting), cfg.name)
+                graph.log.add("vpn", "connecting to ${cfg.name} (${cfg.protocol.id}), attempt ${round * MAX_FAILOVER + i + 1}")
+                lastTried = cfg
+                try {
+                    startEngine(cfg)
+                    if (awaitConnected(cfg)) {
+                        connected = cfg
+                        break
+                    }
+                    lastError = EngineException(EngineError.HANDSHAKE_TIMEOUT)
+                    graph.log.add("vpn", "${cfg.name}: no answer from the server")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: EngineException) {
+                    lastError = e
+                    graph.log.add("vpn", "${cfg.name}: ${e.error} ${e.message}")
+                    if (e.error == EngineError.PERMISSION) break
+                    // Someone is waiting for the answer: ask for the login instead of using another config.
+                    if (e.error == EngineError.NEEDS_CREDENTIALS && lost == null && !unattended) break
+                } catch (e: Exception) {
+                    lastError = EngineException(EngineError.ENGINE_CRASHED, e.message)
+                    graph.log.add("vpn", "${cfg.name}: ${e.javaClass.simpleName}: ${e.message}")
+                } finally {
+                    drainEngineLog()
+                }
+            }
+            if (connected != null) {
+                round = 0
+                wanted = connected.id
+                graph.settings.update { it.copy(lastConnectedConfigId = connected.id, selectedConfigId = connected.id) }
+                val end = monitor(connected, settings)
+                if (!settings.autoReconnect) return fail(connected, end.error, end.message, me)
+                lost = connected
+                reason = end.message.orEmpty()
+                graph.log.add("vpn", "reconnecting: $reason")
+                continue
+            }
+            stopEngine()
+            val hopeless = lastError?.error == EngineError.PERMISSION ||
+                candidates.size == 1 && lastError?.error in setOf(EngineError.NEEDS_CREDENTIALS, EngineError.AUTH, EngineError.CONFIG)
+            val keepTrying = settings.autoReconnect && (lost != null || unattended)
+            if (hopeless || !keepTrying) return fail(lastTried, lastError?.error, lastError?.message, me)
+            awaitRetry(round++)
         }
-        stopEngine(flush = true)
-        graph.vpn.set(VpnStatus.Failed(candidates.lastOrNull(), lastError?.error, lastError?.message))
-        stopForegroundAndSelf()
+    }
+
+    /** Waits longer after each failed round, but not past the arrival of a network. */
+    private suspend fun awaitRetry(round: Int) {
+        val pause = (3_000L shl round.coerceAtMost(4)).coerceAtMost(MAX_PAUSE_MS)
+        if (networkCallback != null && network.value == null) {
+            graph.log.add("vpn", "waiting for a network")
+            network.first { it != null }
+            delay(500)
+        } else {
+            val now = network.value
+            withTimeoutOrNull(pause) { network.first { it != null && it != now } }
+        }
     }
 
     private suspend fun buildOptions(s: AppSettings): TunOptions {
@@ -204,10 +294,18 @@ class TunnelService : VpnService(), TunHost {
 
     private fun canExclude() = Build.VERSION.SDK_INT >= 33
 
-    private val connectedSignal = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>(null)
+    /** What the current engine reported: null while it works on it, then connected or the error. */
+    private class EngineRun {
+        val up = CompletableDeferred<Unit>()
+        @Volatile var failure: EngineException? = null
+        /** Uptime since when the engine reconnects by itself; 0 when it doesn't. */
+        @Volatile var downSince = 0L
+    }
+
+    @Volatile private var engineRun = EngineRun()
 
     private fun startEngine(cfg: VpnConfig) {
-        stopEngine(flush = false)
+        stopEngine()
         current = cfg
         val e: TunnelEngine = when (cfg.protocol) {
             Protocol.OPENVPN -> {
@@ -223,20 +321,28 @@ class TunnelService : VpnService(), TunHost {
             }
             else -> AwgEngine(cfg.name, WgParser.parse(cfg.body).getOrThrow())
         }
+        val run = EngineRun()
+        engineRun = run
         engine = e
-        val signal = CompletableDeferred<Unit>()
-        connectedSignal.set(signal)
-        e.start(this) { state -> onEngineState(cfg, state) }
+        e.start(this) { state -> onEngineState(run, cfg, state) }
     }
 
-    private fun onEngineState(cfg: VpnConfig, state: EngineState) {
+    private fun onEngineState(run: EngineRun, cfg: VpnConfig, state: EngineState) {
+        if (run !== engineRun) return // a late word from an engine that was replaced
         when (state) {
-            EngineState.Connected -> connectedSignal.get()?.complete(Unit)
-            is EngineState.Reconnecting -> graph.vpn.set(VpnStatus.Reconnecting(cfg, state.reason))
+            EngineState.Connected -> {
+                run.downSince = 0
+                run.up.complete(Unit)
+            }
+            is EngineState.Reconnecting -> {
+                if (run.downSince == 0L) run.downSince = SystemClock.uptimeMillis()
+                graph.log.add("vpn", "${cfg.name}: reconnecting (${state.reason})")
+            }
             is EngineState.Failed -> {
                 graph.log.add("vpn", "engine failed: ${state.error} ${state.detail.orEmpty()}")
-                connectedSignal.get()?.completeExceptionally(EngineException(state.error, state.detail))
-                if (graph.vpn.status.value is VpnStatus.Connected) scope.launch { reconnect("engine stopped") }
+                val e = EngineException(state.error, state.detail)
+                run.failure = e
+                run.up.completeExceptionally(e)
             }
             EngineState.Connecting -> Unit
         }
@@ -244,26 +350,32 @@ class TunnelService : VpnService(), TunHost {
 
     /** WireGuard has no "connected" event: the first handshake is the signal. */
     private suspend fun awaitConnected(cfg: VpnConfig): Boolean {
-        val signal = connectedSignal.get() ?: return false
+        val run = engineRun
+        if (cfg.protocol == Protocol.OPENVPN) {
+            // Time for each server of the config to be tried.
+            val servers = runCatching { OvpnProfile.build(cfg.body).remotes.size }.getOrDefault(1)
+            val limit = CONNECT_TIMEOUT_MS + (servers - 1).coerceIn(0, 5) * OvpnManagement.SECONDS_PER_REMOTE * 1000L
+            return withTimeoutOrNull(limit) { run.up.await(); true } ?: false
+        }
         return withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-            if (cfg.protocol == Protocol.OPENVPN) {
-                signal.await()
-            } else {
-                while (isActive) {
-                    if ((engine?.traffic()?.lastHandshakeMillis ?: 0) > 0) break
-                    if (signal.isCompleted) signal.await()
-                    delay(200)
-                }
+            while ((engine?.traffic()?.lastHandshakeMillis ?: 0) <= 0) {
+                run.failure?.let { throw it }
+                delay(200)
             }
             true
         } ?: false
     }
 
-    private suspend fun monitor(cfg: VpnConfig, settings: AppSettings) {
-        val since = System.currentTimeMillis()
+    /** Follows a connected tunnel; returns when it is beyond repair, with the reason. */
+    private suspend fun monitor(cfg: VpnConfig, settings: AppSettings): EngineException {
+        val e = engine ?: return EngineException(EngineError.ENGINE_CRASHED)
+        val run = engineRun
         val gameName = if (settings.mode == UsageMode.GAMING) GamingApps.label(graph, settings, graph.language()) else null
-        graph.vpn.set(VpnStatus.Connected(cfg, since, settings.mode, gameName))
+        val status = VpnStatus.Connected(cfg, System.currentTimeMillis(), settings.mode, gameName)
+        graph.vpn.setLive(LiveStats(serverAddresses = e.serverAddresses))
+        graph.vpn.set(status)
         graph.log.add("vpn", "connected: ${cfg.name}")
+        val power = getSystemService(PowerManager::class.java)
         val tracker = CounterTracker()
         val speed = SpeedMeter()
         var pendingRx = 0L
@@ -271,52 +383,97 @@ class TunnelService : VpnService(), TunHost {
         var sessionRx = 0L
         var sessionTx = 0L
         var tick = 0L
-        var stale = 0
-        while (scope.isActive) {
-            delay(1000)
-            tick++
-            val e = engine ?: return
-            val t = e.traffic() ?: continue
+        // Uptime of the first packet sent since the last one that came in; 0 when nothing is open.
+        var unansweredSince = 0L
+        var lastNetwork = network.value
+
+        fun count(): Traffic? {
+            val t = e.traffic() ?: return null
             val d = tracker.update(t.rxBytes, t.txBytes)
-            val now = System.currentTimeMillis()
-            speed.add(d, now)
+            speed.add(d, System.currentTimeMillis())
             pendingRx += d.rx; pendingTx += d.tx
             sessionRx += d.rx; sessionTx += d.tx
-            graph.vpn.setLive(LiveStats(speed.rxPerSec, speed.txPerSec, sessionRx, sessionTx, t.lastHandshakeMillis, e.serverAddresses))
-            if (tick % FLUSH_EVERY == 0L) {
-                graph.usage.add(cfg.id, pendingRx, pendingTx, now)
-                pendingRx = 0; pendingTx = 0
+            when {
+                d.rx > 0 -> unansweredSince = 0
+                d.tx > 0 && unansweredSince == 0L -> unansweredSince = SystemClock.uptimeMillis()
             }
-            if (tick % 2 == 0L) {
-                val ping = graph.lineMonitor.latestVpnPing()
-                goForeground(
-                    if (gameName != null) getString(R.string.status_connected_game, gameName) else getString(R.string.status_connected),
-                    cfg.name + " · " + Notifications.speedText(this, speed.rxPerSec, speed.txPerSec, ping),
-                    connected = true,
-                )
-            }
-            if (tick % 60 == 0L) checkCap(cfg, settings)
-            // A WireGuard session whose last handshake is older than 3 minutes is dead.
-            if (cfg.protocol != Protocol.OPENVPN && t.lastHandshakeMillis > 0 && now - t.lastHandshakeMillis > DEAD_AFTER_MS) {
-                if (++stale >= 5 && settings.autoReconnect) {
-                    graph.usage.add(cfg.id, pendingRx, pendingTx, now)
-                    reconnect("handshake expired")
-                    return
+            return t
+        }
+
+        suspend fun flush() {
+            val rx = pendingRx
+            val tx = pendingTx
+            pendingRx = 0; pendingTx = 0
+            runCatching { graph.usage.add(cfg.id, rx, tx) }.onFailure { graph.log.add("vpn", "usage: ${it.message}") }
+        }
+
+        try {
+            while (true) {
+                delay(1000)
+                tick++
+                run.failure?.let { return it }
+                val t = count()
+                if (t != null) {
+                    graph.vpn.setLive(LiveStats(speed.rxPerSec, speed.txPerSec, sessionRx, sessionTx, t.lastHandshakeMillis, e.serverAddresses))
                 }
-            } else stale = 0
+                if (tick % FLUSH_EVERY == 0L) {
+                    flush()
+                    drainEngineLog()
+                }
+                // The engine lost its connection and is working on it.
+                val down = run.downSince
+                val shownDown = graph.vpn.status.value is VpnStatus.Reconnecting
+                if (down != 0L && !shownDown) graph.vpn.set(VpnStatus.Reconnecting(cfg, ""))
+                if (down == 0L && shownDown) graph.vpn.set(status)
+                if (tick % 2 == 0L && power.isInteractive) {
+                    val title = when {
+                        down != 0L -> getString(R.string.status_reconnecting)
+                        gameName != null -> getString(R.string.status_connected_game, gameName)
+                        else -> getString(R.string.status_connected)
+                    }
+                    val ping = graph.lineMonitor.latestVpnPing()
+                    val text = cfg.name + " · " + Notifications.speedText(this, speed.rxPerSec, speed.txPerSec, ping)
+                    if (shown != Triple(title, text, down == 0L)) goForeground(title, text, connected = down == 0L)
+                }
+                if (tick % 60 == 0L) runCatching { checkCap(cfg, settings) }
+
+                // Without a network nothing can answer; a new one starts the clock again.
+                val net = network.value
+                if (net != lastNetwork || (networkCallback != null && net == null)) {
+                    lastNetwork = net
+                    unansweredSince = 0
+                    if (down != 0L) run.downSince = SystemClock.uptimeMillis()
+                    continue
+                }
+                if (!settings.autoReconnect) continue
+                val now = SystemClock.uptimeMillis()
+                if (down != 0L && now - down > ENGINE_RETRY_MS) return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server is gone")
+                // A living WireGuard server answers data within seconds, if only with an empty packet.
+                if (cfg.protocol != Protocol.OPENVPN && unansweredSince != 0L && now - unansweredSince > DEAD_AFTER_MS) {
+                    return EngineException(EngineError.HANDSHAKE_TIMEOUT, "the server stopped answering")
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                count()
+                flush()
+                graph.vpn.setLive(LiveStats())
+                graph.log.add("vpn", "session ended: ${cfg.name}, ${ByteFormat.format(sessionRx + sessionTx)}")
+            }
         }
     }
 
-    private suspend fun reconnect(reason: String) {
-        val cfg = current ?: return
-        graph.log.add("vpn", "reconnecting: $reason")
-        graph.vpn.set(VpnStatus.Reconnecting(cfg, reason))
-        val me = job
-        job = scope.launch {
-            // Keep the old tun until the new one replaces it: no leak while reconnecting.
-            run(cfg.id, alwaysOn = false)
+    /** Copies new lines of the WireGuard engine into the app's log, without its chatter. */
+    private fun drainEngineLog() {
+        if (!AwgNative.loaded) return
+        runCatching {
+            val (seq, lines) = AwgNative.drainLog(logSeq)
+            val first = logSeq == 0L
+            logSeq = seq
+            lines.takeLast(if (first) 50 else 200)
+                .filterNot { l -> ENGINE_NOISE.any { it in l } }
+                .forEach { graph.log.add("engine", it.substringAfter(' ')) }
         }
-        if (me != null && me != job) me.cancel()
     }
 
     private suspend fun checkCap(cfg: VpnConfig, settings: AppSettings) {
@@ -338,15 +495,25 @@ class TunnelService : VpnService(), TunHost {
         }
     }
 
-    private fun stopEngine(flush: Boolean) {
+    private fun stopEngine() {
         val e = engine ?: return
         engine = null
-        if (flush) {
-            val c = current
-            val t = e.traffic()
-            if (c != null && t != null) graph.log.add("vpn", "session ended: ${c.name}")
-        }
+        engineRun = EngineRun()
         runCatching { e.stop() }
+        drainEngineLog()
+    }
+
+    /** Stops the engine and gives the phone its normal network back. */
+    private fun closeTunnel() {
+        stopEngine()
+        holdTun(null)
+    }
+
+    @Synchronized
+    private fun holdTun(next: ParcelFileDescriptor?) {
+        val old = tun
+        tun = next
+        runCatching { old?.close() }
     }
 
     // --- TunHost
@@ -364,23 +531,31 @@ class TunnelService : VpnService(), TunHost {
         plan.searchDomains.forEach { runCatching { b.addSearchDomain(it) } }
         plan.routes.forEach { b.addRoute(it.address.toInet(), it.prefix) }
         if (Build.VERSION.SDK_INT >= 33) plan.excludedRoutes.forEach { runCatching { b.excludeRoute(IpPrefix(it.address.toInet(), it.prefix)) } }
+        if (plan.allowV4) b.allowFamily(OsConstants.AF_INET)
+        if (plan.allowV6) b.allowFamily(OsConstants.AF_INET6)
         plan.allowedApps.forEach { runCatching { b.addAllowedApplication(it) } }
         plan.disallowedApps.forEach { runCatching { b.addDisallowedApplication(it) } }
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
-        underlying?.let { b.setUnderlyingNetworks(arrayOf(it)) }
+        network.value?.let { b.setUnderlyingNetworks(arrayOf(it)) }
         graph.log.add(
             "vpn",
             "tun: ${plan.addresses.size} addr, ${plan.routes.size} routes, ${plan.excludedRoutes.size} excluded, " +
                 "apps +${plan.allowedApps.size}/-${plan.disallowedApps.size}, mtu ${plan.mtu}"
         )
-        return b.establish()
+        val pfd = b.establish() ?: return null
+        holdTun(pfd.dup())
+        return pfd
     }
 
-    override fun resolve(host: String): IpAddress? {
-        val net = underlying
-        val all: Array<InetAddress> = runCatching { net?.getAllByName(host) ?: InetAddress.getAllByName(host) }.getOrNull() ?: return null
-        val pick = all.firstOrNull { it is Inet4Address } ?: all.firstOrNull() ?: return null
-        return IpAddress.parse(pick.hostAddress ?: return null)
+    override fun resolve(host: String): List<IpAddress> {
+        val result = CompletableFuture<List<IpAddress>>()
+        lookup = result
+        val net = network.value
+        lookups.execute {
+            val all = runCatching { if (net != null) net.getAllByName(host) else InetAddress.getAllByName(host) }.getOrNull().orEmpty()
+            result.complete(all.sortedBy { it !is Inet4Address }.mapNotNull { a -> a.hostAddress?.let(IpAddress::parse) })
+        }
+        return runCatching { result.get(LOOKUP_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(emptyList())
     }
 
     override fun log(line: String) = graph.log.add("engine", line)
@@ -396,44 +571,52 @@ class TunnelService : VpnService(), TunHost {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = changed(network)
             override fun onLost(network: Network) {
-                if (network == underlying) changed(null)
+                if (network == this@TunnelService.network.value) changed(null)
             }
         }
-        networkCallback = cb
+        // Follows the best network, unlike registerNetworkCallback, which reports every one.
         runCatching { cm.requestNetwork(req, cb) }
+            .onSuccess { networkCallback = cb }
+            .onFailure { graph.log.add("vpn", "cannot follow network changes: ${it.message}") }
     }
 
-    private var lastChange = 0L
+    private var lastUsable: Network? = null
 
-    private fun changed(network: Network?) {
-        underlying = network
-        runCatching { setUnderlyingNetworks(network?.let { arrayOf(it) }) }
-        if (network == null) return
-        val now = System.currentTimeMillis()
-        if (now - lastChange < 500) return
-        lastChange = now
-        engine?.let { e ->
-            graph.log.add("vpn", "network changed, rebinding")
-            runCatching { e.networkChanged() }
-        }
+    private fun changed(next: Network?) {
+        network.value = next
+        runCatching { setUnderlyingNetworks(next?.let { arrayOf(it) }) }
+        if (next == null || next == lastUsable) return
+        val first = lastUsable == null
+        lastUsable = next
+        val e = engine ?: return
+        if (first) return
+        graph.log.add("vpn", "network changed, rebinding")
+        runCatching { e.networkChanged() }
     }
 
     override fun onRevoke() {
         graph.log.add("vpn", "VPN permission revoked (another VPN started?)")
-        job?.cancel()
-        stopEngine(flush = true)
+        val prev = job
+        connecting = false
         graph.vpn.set(VpnStatus.Failed(current, EngineError.PERMISSION, getString(R.string.error_revoked)))
-        scope.launch { graph.settings.update { it.copy(lastConnectedConfigId = null) } }
-        stopForegroundAndSelf()
+        job = scope.launch {
+            prev?.cancelAndJoinQuietly()
+            closeTunnel()
+            graph.settings.update { it.copy(lastConnectedConfigId = null) }
+            ServiceCompat.stopForeground(this@TunnelService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
-        stopEngine(flush = true)
-        if (graph.vpn.status.value.isActive) graph.vpn.set(VpnStatus.Idle)
-        AwgNative.protector = null
-        runBlocking { runCatching { graph.usage.prune() } }
         scope.cancel()
+        lookup?.complete(emptyList())
+        lookups.shutdown()
+        if (graph.vpn.status.value.isActive) graph.vpn.set(VpnStatus.Idle)
+        // Normally all of this is long done; stopping an engine can take seconds.
+        if (engine != null || tun != null) thread(name = "vpn-close") { closeTunnel() }
+        AwgNative.protector = null
         super.onDestroy()
     }
 
@@ -441,11 +624,21 @@ class TunnelService : VpnService(), TunHost {
         const val ACTION_CONNECT = "io.github.rgoogoonani.wgclient.CONNECT"
         const val ACTION_DISCONNECT = "io.github.rgoogoonani.wgclient.DISCONNECT"
         const val EXTRA_CONFIG = "config"
+
+        /** Nobody is watching: keep trying instead of giving up with a message. */
+        const val EXTRA_UNATTENDED = "unattended"
         private const val MAX_FAILOVER = 3
         private const val CONNECT_TIMEOUT_MS = 20_000L
-        private const val DEAD_AFTER_MS = 200_000L
-        private const val FLUSH_EVERY = 5L
+        private const val LOOKUP_TIMEOUT_MS = 8_000L
+        private const val MAX_PAUSE_MS = 45_000L
 
+        /** Data sent for this long without any answer: the server or the way to it is gone. */
+        private const val DEAD_AFTER_MS = 45_000L
+
+        /** How long OpenVPN may try to reconnect by itself. */
+        private const val ENGINE_RETRY_MS = 45_000L
+        private const val FLUSH_EVERY = 5L
+        private val ENGINE_NOISE = listOf("Routine:", "eepalive packet", "UAPI:", "Interface state")
     }
 }
 

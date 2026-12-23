@@ -2,7 +2,11 @@ package io.github.rgoogoonani.wgclient
 
 import android.app.Application
 import androidx.work.Configuration
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import io.github.rgoogoonani.wgclient.util.AppLanguage
 import io.github.rgoogoonani.wgclient.data.AppCatalog
 import io.github.rgoogoonani.wgclient.data.BackupManager
@@ -127,6 +131,19 @@ class App : Application(), Configuration.Provider {
         Notifications.createChannels(AppLanguage.wrap(this))
         Jobs.schedule(this)
         graph.observe()
+        // The app lists (pickers, presets, Gaming mode) follow what is installed.
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = graph.apps.invalidate()
+            },
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         graph.log.add("app", "Green Ping Client ${BuildConfig.VERSION_NAME} started")
     }
 }

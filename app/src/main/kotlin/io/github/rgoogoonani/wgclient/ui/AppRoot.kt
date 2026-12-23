@@ -62,6 +62,7 @@ import io.github.rgoogoonani.wgclient.ui.glass.LocalBackdrop
 import io.github.rgoogoonani.wgclient.ui.screens.AppsScreen
 import io.github.rgoogoonani.wgclient.ui.screens.GamePickerScreen
 import io.github.rgoogoonani.wgclient.ui.screens.ConfigsScreen
+import io.github.rgoogoonani.wgclient.ui.screens.ConfirmDialog
 import io.github.rgoogoonani.wgclient.ui.screens.HomeScreen
 import io.github.rgoogoonani.wgclient.ui.screens.ImportSheet
 import io.github.rgoogoonani.wgclient.ui.screens.LogsScreen
@@ -143,6 +144,13 @@ fun AppRoot(vm: MainViewModel) {
             if (sub == null) BottomBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
             Toasts(vm, Modifier.align(Alignment.TopCenter))
             if (importOpen) ImportSheet(vm, nav, onDismiss = { importOpen = false })
+            val link by vm.link.collectAsStateWithLifecycle()
+            link?.let {
+                val from = if (it.startsWith("vpn:")) "" else "\n\n$it"
+                ConfirmDialog(stringResource(R.string.link_confirm) + from, stringResource(R.string.link_add), onDismiss = { vm.answerLink(false) }) {
+                    vm.answerLink(true)
+                }
+            }
         }
     }
     BackHandler(sub != null) { sub = null }

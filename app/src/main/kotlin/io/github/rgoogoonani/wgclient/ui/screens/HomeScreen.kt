@@ -113,7 +113,7 @@ fun HomeScreen(vm: MainViewModel, nav: Nav) {
             GlassSegmented(
                 options = listOf(stringResource(R.string.mode_everyday), stringResource(R.string.mode_gaming)),
                 selected = if (s.mode == UsageMode.GAMING) 1 else 0,
-                onSelect = { i -> vm.updateSettings { it.copy(mode = if (i == 1) UsageMode.GAMING else UsageMode.EVERYDAY) } },
+                onSelect = { i -> vm.setMode(if (i == 1) UsageMode.GAMING else UsageMode.EVERYDAY) },
             )
             Text(
                 stringResource(if (s.mode == UsageMode.GAMING) R.string.mode_gaming_hint else R.string.mode_everyday_hint),
@@ -378,7 +378,8 @@ private fun GameCard(vm: MainViewModel, s: AppSettings, nav: Nav) {
     val games by vm.games.collectAsStateWithLifecycle()
     val lang = uiLang()
     val game = s.gameId?.let { games.game(it) }
-    val region = game?.regions?.firstOrNull { it.id == s.gameRegionId }
+    // The same default as on the game test page.
+    val region = game?.regions?.let { list -> list.firstOrNull { it.id == s.gameRegionId } ?: list.firstOrNull() }
     val picked = s.gameApps.toList()
     val firstLabel by produceState<String?>(null, picked.firstOrNull()) {
         value = picked.firstOrNull()?.let { p -> vm.io { vm.g.apps.label(p) } }

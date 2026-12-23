@@ -24,7 +24,7 @@ class AwgEngine(private val name: String, private val config: WgConfig) : Tunnel
         if (!AwgNative.loaded) throw EngineException(EngineError.ENGINE_MISSING)
         val resolved = ArrayList<IpAddress>()
         val uapi = try {
-            WgUapi.toUapi(config) { h -> (IpAddress.parse(h) ?: host.resolve(h))?.also { resolved += it } }
+            WgUapi.toUapi(config) { h -> (IpAddress.parse(h) ?: host.resolve(h).firstOrNull())?.also { resolved += it } }
         } catch (e: WgUapi.UnresolvedEndpointException) {
             throw EngineException(EngineError.DNS, e.host)
         }
