@@ -1,6 +1,7 @@
 package io.github.rgoogoonani.wgclient
 
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
@@ -211,26 +212,41 @@ class VpnE2eTest : E2eBase() {
         assertDirect(::appPath, "after giving up")
     }
 
+    /** The networks other than VPNs, as `svc` calls them, with the one in use first. Only without a VPN. */
     @Suppress("DEPRECATION")
-    private fun onWifi(): Boolean {
+    private fun networks(): List<String> {
         val cm = app.getSystemService(ConnectivityManager::class.java)
-        return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        fun nameOf(n: Network?): String? {
+            val caps = n?.let(cm::getNetworkCapabilities) ?: return null
+            return when {
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> null
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> null
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "data"
+                else -> null
+            }
+        }
+        return (listOf(nameOf(cm.activeNetwork)) + cm.allNetworks.map(::nameOf)).filterNotNull().distinct()
     }
 
+    /** Wi-Fi goes away and comes back; or mobile data, while the system finds no internet behind the Wi-Fi. */
     @Test
     fun switchesBetweenWifiAndMobileData() {
         for ((name, subnet) in listOf("wg" to "10.9.1.", "ovpn-udp" to "10.8.1.", "ovpn-tcp" to "10.8.2.")) {
+            val networks = networks()
+            note("networks before $name: $networks")
+            assumeTrue("this emulator has no Wi-Fi", "wifi" in networks)
+            val used = networks.first()
             val c = add(config(name), name)
             connect(c)
-            assertVia(subnet, ::appPath, "$name on Wi-Fi")
-            assumeTrue("this emulator has no Wi-Fi to leave", onWifi())
-            svc("wifi disable")
+            assertVia(subnet, ::appPath, "$name on $used")
+            svc("$used disable")
             eventually("the app notices the network change", 20, { g.log.snapshot() }) { l -> l.any { "network changed" in it } }
-            eventually("$name on mobile data", 40, ::appPath) { it.startsWith(subnet) }
+            eventually("$name on the other network", 40, ::appPath) { it.startsWith(subnet) }
             eventually("$name is shown as connected", 20, { status }) { it is VpnStatus.Connected }
-            svc("wifi enable")
+            svc("$used enable")
             Thread.sleep(8000)
-            eventually("$name back on Wi-Fi", 40, ::appPath) { it.startsWith(subnet) }
+            eventually("$name back on $used", 40, ::appPath) { it.startsWith(subnet) }
             eventually("$name is shown as connected", 20, { status }) { it is VpnStatus.Connected }
             disconnect()
             g.log.clear()

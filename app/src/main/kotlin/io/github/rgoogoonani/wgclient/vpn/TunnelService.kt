@@ -650,15 +650,30 @@ class TunnelService : VpnService(), TunHost {
 
     private var lastUsable: Network? = null
 
+    private fun nameOf(network: Network): String {
+        val caps = getSystemService(ConnectivityManager::class.java).getNetworkCapabilities(network)
+        return when {
+            caps == null -> "unknown"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "other"
+        }
+    }
+
     private fun changed(next: Network?) {
         network.value = next
         runCatching { setUnderlyingNetworks(next?.let { arrayOf(it) }) }
         if (next == null || next == lastUsable) return
         val first = lastUsable == null
         lastUsable = next
-        val e = engine ?: return
-        if (first) return
-        graph.log.add("vpn", "network changed, rebinding")
+        val name = nameOf(next)
+        val e = engine
+        if (first || e == null) {
+            graph.log.add("vpn", "network: $name")
+            return
+        }
+        graph.log.add("vpn", "network changed to $name, rebinding")
         runCatching { e.networkChanged() }
     }
 
