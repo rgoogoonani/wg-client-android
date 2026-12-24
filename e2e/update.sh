@@ -36,6 +36,9 @@ wait_for() { # seconds, command...
 is_new() { [ "$(version)" = 1.0.1 ]; }
 through_vpn() { case "$(adb shell sh /data/local/tmp/who.sh 203.0.113.10 | tr -d '\r')" in 10.9.1.*) ;; *) return 1;; esac; }
 
+# The phone has just restarted (device.sh). While it is still busy with that, drawing the first
+# window in software can take longer than the 5 seconds Android allows.
+wait_for 90 sh -c '[ "$(adb shell cat /proc/loadavg | cut -d. -f1)" -lt 4 ]' || echo "        the phone is still busy"
 adb logcat -c
 adb shell am instrument -w -r -e e2eHost 10.0.2.2 -e class "io.github.rgoogoonani.wgclient.DeviceSetupE2eTest#readyForAnUpdate" \
   $PKG.test/androidx.test.runner.AndroidJUnitRunner >"$OUT/device-readyForAnUpdate.txt" 2>&1

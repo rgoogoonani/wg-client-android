@@ -12,6 +12,7 @@ Started by hand (*Run workflow*), it can run only some tests on some versions.
 | `emulator.sh <api>` | Creates and boots a headless emulator |
 | `run.sh <app apk> <test apk> <out dir>` | Runs everything; extra arguments go to `am instrument` (e.g. `-e class …VpnE2eTest#wireguard`) and run only that |
 | `update.sh` | Part of `run.sh`: the app finds, downloads and installs a newer version of itself (a release build) |
+| `anr.sh` | Part of `run.sh` when something failed: what the app was doing when Android said that it isn't responding |
 | `device.sh` | Part of `run.sh`: restarting the phone, updating and killing the app, always-on VPN |
 
 The tests are in `app/src/androidTest`. They decide by the address a request
