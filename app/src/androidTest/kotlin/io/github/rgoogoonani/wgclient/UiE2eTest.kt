@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.util.regex.Pattern
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -40,7 +42,19 @@ class UiE2eTest : E2eBase() {
             fail("not on the screen: $s; there is: $there")
         }
 
-    private fun tap(id: Int) = find(By.text(str(id))).click()
+    private fun tap(id: Int) = click(By.text(str(id)))
+
+    /** A page that is still being drawn may replace what was just found. */
+    private fun click(s: BySelector) {
+        repeat(3) {
+            try {
+                return find(s).click()
+            } catch (_: StaleObjectException) {
+                Thread.sleep(300)
+            }
+        }
+        find(s).click()
+    }
 
     private fun shot(name: String) {
         shell("mkdir -p $SHOTS")
@@ -53,7 +67,7 @@ class UiE2eTest : E2eBase() {
     }
 
     /** The orb: its label is part of the clickable circle. */
-    private fun tapOrb(label: Int) = find(By.text(str(label))).click()
+    private fun tapOrb(label: Int) = tap(label)
 
     @Test
     fun a_firstRunFromWelcomeToConnected() {
@@ -170,7 +184,7 @@ class UiE2eTest : E2eBase() {
             launch()
             tap(R.string.update_later)
             find(By.text(str(R.string.mode_everyday)))
-            assertEquals(null, device.findObject(By.text(str(R.string.update_card_hint))))
+            assertTrue(device.wait(Until.gone(By.text(str(R.string.update_card_hint))), 10_000), "the card goes away")
         } finally {
             control("/updates?mode=none")
             runBlocking { g.updater.check() }

@@ -236,9 +236,10 @@ class VpnE2eTest : E2eBase() {
             val networks = networks()
             note("networks before $name: $networks")
             assumeTrue("this emulator has no Wi-Fi", "wifi" in networks)
-            val used = networks.first()
             val c = add(config(name), name)
             connect(c)
+            // Not the one Android used before: right after the last round it may just have come back to Wi-Fi.
+            val used = if (g.log.snapshot().last { "vpn network" in it }.contains("Wi-Fi")) "wifi" else "data"
             assertVia(subnet, ::appPath, "$name on $used")
             svc("$used disable")
             eventually("the app notices the network change", 20, { g.log.snapshot() }) { l -> l.any { "network changed" in it } }
